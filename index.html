@@ -1,0 +1,3821 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪥</text></svg>" />
+  <title>양치맨 터보 레이싱</title>
+
+  <script>
+    // ==========================================================
+    // ★★★ 여기 따옴표("") 사이에 원하는 설정/링크를 넣으세요! ★★★
+    // ==========================================================
+    const CONFIG = {
+      // [다른 기기 친구와 온라인 경쟁용] Firebase Realtime Database URL
+      // 예시: "https://my-game-default-rtdb.asia-southeast1.firebasedatabase.app"
+      // (비워 두면 같은 브라우저 탭 연동 + AI 대전 모드로 바로 실행됩니다)
+      firebaseDbUrl: "",
+
+      // [선택] GitHub 저장소에 파일을 같이 올렸다면 "./파일명.png" / "./파일명.mp3" 로 적을 수 있어요!
+      playerImg: "",    // 양치맨 커스텀 사진 (비우면 색상 바뀌는 슈퍼맨 양치맨)
+      titleBgm: "https://www.image2url.com/r2/default/audio/1798125610580-0453b08b-504b-4944-9914-d1c54676f5ad.mp3",     // 타이틀/대기실 BGM (.mp3)
+      gameBgm: "https://www.image2url.com/r2/default/audio/1798270064697-6eefc6a2-1b10-49f2-b3fa-1bf7291e2143.mp3",      // 레이스 중 BGM (.mp3)
+      finishSfx: "",    // 완주 효과음 (.mp3)
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #0f172a;
+      font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      color: #0f172a;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    #gameWrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      touch-action: none;
+      background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 58%, #f0fdfa 100%);
+    }
+
+    #gameCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 상단 레이스 HUD */
+    #hud {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 2px solid rgba(15, 23, 42, 0.12);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+      font-weight: 800;
+      font-size: 13px;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+
+    .pill-rank {
+      background: #fef3c7;
+      border-color: #fcd34d;
+      color: #92400e;
+    }
+
+    .pill-room {
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+      color: #0369a1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.05em;
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: 2px solid rgba(15, 23, 42, 0.14);
+      background: rgba(255, 255, 255, 0.94);
+      color: #0f172a;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+
+    .icon-btn:active { transform: scale(0.95); }
+
+    /* 레이스 진행 미니맵 */
+    .race-map {
+      align-self: center;
+      width: min(580px, 100%);
+      background: rgba(255, 255, 255, 0.9);
+      border: 2px solid rgba(15, 23, 42, 0.14);
+      border-radius: 14px;
+      padding: 7px 14px 8px;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12);
+    }
+
+    .race-track {
+      position: relative;
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #dbeafe 0%, #cffafe 80%, #fef08a 100%);
+      border: 1.5px solid rgba(15, 23, 42, 0.14);
+    }
+
+    .race-finish-flag {
+      position: absolute;
+      right: -6px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .race-dot {
+      position: absolute;
+      top: 50%;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+      transition: left 0.08s linear;
+    }
+
+    .race-dot.me {
+      width: 17px;
+      height: 17px;
+      border: 2.5px solid #0f172a;
+      z-index: 3;
+      box-shadow: 0 0 0 2px #ffffff, 0 2px 6px rgba(15, 23, 42, 0.45);
+    }
+
+    .race-meta-row {
+      margin-top: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #475569;
+      gap: 6px;
+    }
+
+    .speed-chip { color: #0284c7; white-space: nowrap; }
+    .combo-chip { color: #ea580c; font-weight: 900; text-align: right; }
+
+    /* 카운트다운 오버레이 */
+    #countdownOverlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 18;
+    }
+
+    #countdownNum {
+      font-size: clamp(72px, 16vw, 132px);
+      font-weight: 900;
+      color: #ffffff;
+      -webkit-text-stroke: 6px #0f172a;
+      text-shadow: 0 10px 26px rgba(15, 23, 42, 0.36);
+      animation: cdPop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes cdPop {
+      from { transform: scale(1.6); opacity: 0.25; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    /* 클래식 부스터 모드: 모바일 터치 + PC 마우스 조이스틱 */
+    #joystick {
+      position: absolute;
+      left: max(18px, env(safe-area-inset-left));
+      bottom: max(22px, env(safe-area-inset-bottom));
+      width: 84px;
+      height: 184px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.28);
+      border: 3px solid rgba(255, 255, 255, 0.84);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+      touch-action: none;
+      cursor: grab;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+
+    #joystick.dragging {
+      cursor: grabbing;
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.32);
+    }
+
+    #joystick .joy-arrow {
+      font-size: 14px;
+      font-weight: 900;
+      color: rgba(255, 255, 255, 0.94);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+
+    #joystick::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 5px;
+      height: 74%;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.42);
+      pointer-events: none;
+    }
+
+    #joyKnob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 60px;
+      height: 60px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dbeafe 70%, #60a5fa 100%);
+      border: 3px solid #ffffff;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.34);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      color: #0284c7;
+      font-weight: 900;
+      will-change: top;
+    }
+
+    #joystick.dragging #joyKnob {
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fef08a 65%, #38bdf8 100%);
+      color: #0369a1;
+      box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.38), 0 8px 18px rgba(15, 23, 42, 0.35);
+    }
+
+    #joyHint {
+      position: absolute;
+      left: max(112px, calc(env(safe-area-inset-left) + 112px));
+      bottom: max(28px, env(safe-area-inset-bottom));
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.5);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* 연타 모드 패널 & 버튼 (양손 터치 연타 완벽 지원) */
+    #mashPanel {
+      position: absolute;
+      left: 50%;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      width: min(360px, 88vw);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 15;
+      touch-action: none;
+    }
+
+    #mashCpsText {
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #fef08a;
+      font-size: 12.5px;
+      font-weight: 900;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.25);
+      pointer-events: none;
+    }
+
+    #mashBtn {
+      appearance: none;
+      width: 100%;
+      height: 82px;
+      border-radius: 24px;
+      border: 4px solid #ffffff;
+      background: linear-gradient(135deg, #f97316 0%, #ef4444 100%);
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      touch-action: none;
+      box-shadow: 0 9px 0 #9a3412, 0 14px 28px rgba(15, 23, 42, 0.34);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.06s ease;
+    }
+
+    #mashBtn.pressed {
+      transform: translateY(6px) scale(0.985);
+      box-shadow: 0 3px 0 #9a3412, 0 6px 14px rgba(15, 23, 42, 0.34);
+      filter: brightness(1.1);
+    }
+
+    #mashSubText {
+      font-size: 12px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.92);
+      pointer-events: none;
+    }
+
+    /* 공통 카드 오버레이 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      background: rgba(15, 23, 42, 0.38);
+      z-index: 20;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 495px;
+      max-height: 94dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      background: rgba(255, 255, 255, 0.97);
+      border: 3px solid #ffffff;
+      border-radius: 26px;
+      padding: 18px 17px;
+      text-align: center;
+      box-shadow: 0 22px 54px rgba(15, 23, 42, 0.28);
+      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.94) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .mode-badge {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 5px;
+    }
+
+    .mode-online { background: #dcfce7; color: #166534; }
+    .mode-local { background: #e0f2fe; color: #0369a1; }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(22px, 5vw, 29px);
+      line-height: 1.2;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: #0f172a;
+    }
+
+    .title-sub {
+      margin: 5px 0 8px;
+      font-size: 12.5px;
+      color: #475569;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .invite-notice {
+      background: #fef9c3;
+      border: 1.5px solid #facc15;
+      color: #854d0e;
+      font-size: 12px;
+      font-weight: 800;
+      border-radius: 11px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+    }
+
+    /* 캐릭터 미리보기 */
+    .preview-stage {
+      position: relative;
+      height: 96px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #e0f2fe 0%, #f0fdfa 100%);
+      border: 2px solid #bae6fd;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+
+    .preview-name-pill {
+      position: absolute;
+      top: 6px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 900;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.22);
+    }
+
+    #previewCanvas {
+      width: 176px;
+      height: 88px;
+      margin-top: 10px;
+      display: block;
+    }
+
+    /* 폼 영역 */
+    .form-grid {
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .field-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 12px;
+      border: 2px solid #cbd5e1;
+      font-size: 14.5px;
+      font-weight: 800;
+      outline: none;
+      background: #ffffff;
+      color: #0f172a;
+      touch-action: manipulation;
+    }
+
+    .text-input:focus { border-color: #0ea5e9; }
+
+    .code-row { display: flex; gap: 6px; }
+
+    .code-input {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    /* 색상 팔레트 (12색) */
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    .color-chip {
+      appearance: none;
+      border: 2px solid #e2e8f0;
+      background: #f8fafc;
+      border-radius: 11px;
+      padding: 5px 3px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #334155;
+      touch-action: manipulation;
+      transition: transform 0.1s ease, border-color 0.12s ease;
+    }
+
+    .color-chip:active { transform: scale(0.95); }
+    .color-chip.selected {
+      border-color: #0f172a;
+      background: #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
+    }
+
+    .color-swatch {
+      width: 21px;
+      height: 21px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+    }
+
+    /* 방 만들기 / 방 입장 탭 */
+    .entry-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 13px;
+    }
+
+    .entry-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      padding: 8px 6px;
+      font-size: 13.5px;
+      font-weight: 900;
+      color: #475569;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .entry-tab.active {
+      background: #ffffff;
+      color: #0369a1;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    }
+
+    /* 방 생성 옵션 박스 */
+    .create-box {
+      background: #f0f9ff;
+      border: 2px solid #bae6fd;
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .seg-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .seg-row-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    .seg-row-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 6px 4px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #475569;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .seg-btn.active {
+      background: #0ea5e9;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+
+    .seg-btn.active-mash {
+      background: #ea580c;
+      border-color: #c2410c;
+      color: #ffffff;
+    }
+
+    .seg-btn:disabled { opacity: 0.6; cursor: default; }
+
+    .mode-hint-line {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0369a1;
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+
+    .custom-num-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+    }
+
+    .num-input {
+      width: 90px;
+      padding: 5px 8px;
+      border-radius: 10px;
+      border: 2px solid #cbd5e1;
+      font-size: 13px;
+      font-weight: 900;
+      text-align: center;
+      background: #ffffff;
+      color: #0f172a;
+      touch-action: manipulation;
+    }
+
+    .stepper-btn {
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      font-size: 16px;
+      font-weight: 900;
+      color: #0f172a;
+      cursor: pointer;
+      touch-action: manipulation;
+      line-height: 1;
+    }
+
+    .stepper-btn:disabled { opacity: 0.45; cursor: default; }
+
+    /* 버튼 */
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+
+    .btn {
+      appearance: none;
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      box-shadow: 0 8px 18px rgba(16, 185, 129, 0.32);
+    }
+
+    .btn-secondary {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 2px solid #bae6fd;
+    }
+
+    .btn-neutral {
+      background: #f1f5f9;
+      color: #334155;
+      border: 2px solid #e2e8f0;
+    }
+
+    .btn-sm {
+      width: auto;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      border-radius: 11px;
+      white-space: nowrap;
+    }
+
+    .error-line {
+      min-height: 18px;
+      margin-top: 5px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #dc2626;
+    }
+
+    .mini-unlock {
+      margin-top: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fef3c7;
+      color: #92400e;
+      border: 2px solid #fde68a;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* 대기실 */
+    .room-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #f0f9ff;
+      border: 2px solid #7dd3fc;
+      border-radius: 16px;
+      padding: 10px 12px;
+      margin: 8px 0;
+    }
+
+    .room-code-big {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #0369a1;
+    }
+
+    .lobby-settings-grid {
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 9px 10px;
+      text-align: left;
+      margin-bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .lobby-setting-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #334155;
+    }
+
+    .player-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin: 6px 0 8px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    .player-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 7px 10px;
+      font-size: 13.5px;
+      font-weight: 800;
+    }
+
+    .player-item.is-me {
+      border-color: #0ea5e9;
+      background: #f0f9ff;
+    }
+
+    .player-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .player-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+    }
+
+    .player-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tag {
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .tag-host { background: #fef08a; color: #854d0e; }
+    .tag-ai { background: #ede9fe; color: #5b21b6; }
+
+    .tip-note {
+      font-size: 11.5px;
+      color: #475569;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 11px;
+      padding: 7px 10px;
+      line-height: 1.45;
+      text-align: left;
+      margin-top: 8px;
+    }
+
+    /* 결과 순위표 */
+    .result-title {
+      font-size: clamp(24px, 5vw, 32px);
+      font-weight: 900;
+      margin: 4px 0 4px;
+      color: #0f172a;
+    }
+
+    .result-my-stat {
+      display: inline-block;
+      margin: 6px 0 2px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .result-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 10px 0;
+      max-height: 255px;
+      overflow-y: auto;
+    }
+
+    .result-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 13px;
+      padding: 8px 11px;
+      font-weight: 800;
+      font-size: 13.5px;
+    }
+
+    .result-row.rank-1 { background: #fefce8; border-color: #facc15; }
+    .result-row.is-me { box-shadow: inset 0 0 0 2px #0ea5e9; }
+
+    .result-rank {
+      min-width: 48px;
+      text-align: left;
+      font-size: 14px;
+      font-weight: 900;
+    }
+
+    .result-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    @media (max-height: 520px) {
+      .card { padding: 13px; }
+      .preview-stage { height: 74px; margin-bottom: 6px; }
+      #previewCanvas { width: 140px; height: 70px; }
+      #joystick { width: 72px; height: 146px; bottom: 12px; left: 12px; }
+      #joyKnob { width: 50px; height: 50px; font-size: 18px; }
+      #joyHint { left: 94px; bottom: 16px; }
+      #mashBtn { height: 66px; font-size: 19px; }
+    }
+
+    @media (max-width: 640px) {
+      #joyHint { display: none; }
+      .pill { font-size: 11.5px; padding: 5px 8px; }
+      .icon-btn { font-size: 11.5px; padding: 5px 8px; }
+      .color-chip { font-size: 9.5px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 레이스 HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top-row">
+        <div class="hud-group">
+          <div class="pill pill-rank" id="hudRank">1위 / 1명</div>
+          <div class="pill" id="hudDist">0 / 1500m</div>
+          <div class="pill" id="hudTimer">0.0s</div>
+        </div>
+        <div class="hud-group">
+          <div class="pill pill-room" id="hudRoom">방 ----</div>
+          <button id="muteBtnHud" class="icon-btn" type="button">🔊</button>
+          <button id="leaveRaceBtn" class="icon-btn" type="button">🚪 나가기</button>
+        </div>
+      </div>
+
+      <div class="race-map">
+        <div class="race-track" id="raceTrack">
+          <span class="race-finish-flag">🏁</span>
+        </div>
+        <div class="race-meta-row">
+          <span class="speed-chip" id="hudSpeed">속도 32 m/s</span>
+          <span class="combo-chip" id="hudBoostInfo">⚡ 부스터·링을 먹어 추월하세요!</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 카운트다운 -->
+    <div id="countdownOverlay" class="hidden">
+      <div id="countdownNum">3</div>
+    </div>
+
+    <!-- 클래식 부스터 모드 조작: 조이스틱 -->
+    <div id="joystick" class="hidden" aria-label="위아래 이동 조이스틱">
+      <span class="joy-arrow">▲</span>
+      <div id="joyKnob">↕</div>
+      <span class="joy-arrow">▼</span>
+    </div>
+    <div id="joyHint" class="hidden">위·아래 조이스틱 / W·S / ↑·↓</div>
+
+    <!-- 연타 모드 조작: 터보 연타 버튼 -->
+    <div id="mashPanel" class="hidden">
+      <div id="mashCpsText">연타 0.0회/초 · 총 0회</div>
+      <button id="mashBtn" type="button">
+        <span>⚡ 연타!!</span>
+        <span id="mashSubText">모바일: 양손 번갈아 탭 · PC: → 또는 D 키 연타</span>
+      </button>
+    </div>
+
+    <!-- 1. 타이틀 / 방 만들기 · 방 입장 화면 -->
+    <div id="titleScreen" class="overlay">
+      <div class="card">
+        <div id="modeBadge" class="mode-badge mode-local">🧪 로컬 모드 (같은 브라우저·AI 대전)</div>
+        <h1>양치맨 터보 레이싱</h1>
+        <p class="title-sub">모드(클래식 부스터 / →·D 연타)를 골라 친구들과 속도 경쟁하세요!</p>
+
+        <div id="inviteNotice" class="invite-notice hidden"></div>
+
+        <div class="preview-stage">
+          <div class="preview-name-pill" id="previewNamePill">양치맨</div>
+          <canvas id="previewCanvas" width="352" height="176"></canvas>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <div class="field-label">
+              <span>내 이름 (닉네임)</span>
+              <span style="color:#64748b;">최대 10자</span>
+            </div>
+            <input id="nameInput" class="text-input" type="text" maxlength="10" placeholder="예: 치약왕민수" />
+          </div>
+
+          <div>
+            <div class="field-label">
+              <span>양치맨 색상 선택 (12종)</span>
+              <span id="selectedColorName" style="color:#0369a1;">클래식 갈색</span>
+            </div>
+            <div class="color-grid" id="colorGrid"></div>
+          </div>
+
+          <div class="entry-tabs">
+            <button id="tabCreateBtn" class="entry-tab active" type="button">🛠️ 방 만들기</button>
+            <button id="tabJoinBtn" class="entry-tab" type="button">🚪 방 입장</button>
+          </div>
+
+          <div>
+            <div class="field-label">
+              <span id="roomCodeLabel">방코드 (비우면 자동 생성)</span>
+              <span style="color:#64748b;">영문·숫자 3~8자</span>
+            </div>
+            <div class="code-row">
+              <input id="roomInput" class="text-input code-input" type="text" maxlength="8" placeholder="ABCD" />
+              <button id="randomCodeBtn" class="btn btn-secondary btn-sm" type="button">🎲 랜덤</button>
+            </div>
+          </div>
+
+          <!-- 방 만들기 전용 설정: 모드 / 경기장 길이 / 최대 플레이어 수 -->
+          <div id="createOptionsBox" class="create-box">
+            <div>
+              <div class="field-label">
+                <span>🎮 게임 모드</span>
+              </div>
+              <div class="seg-row-2" id="createModeRow">
+                <button class="seg-btn active" type="button" data-mode="classic">⚡ 클래식 부스터</button>
+                <button class="seg-btn" type="button" data-mode="mash">⌨️ → / D 연타</button>
+              </div>
+              <div class="mode-hint-line" id="createModeHint">
+                위/아래로 부스터와 링을 먹으며 달립니다. (플레이어마다 부스터 위치가 조금씩 다르게 배치됨)
+              </div>
+            </div>
+
+            <div>
+              <div class="field-label">
+                <span>🏁 경기장 길이</span>
+                <span style="color:#0369a1;"><b id="createDistBadge">1500</b>m</span>
+              </div>
+              <div class="seg-row-4" id="createDistPresets">
+                <button class="seg-btn" type="button" data-dist="500">500m</button>
+                <button class="seg-btn" type="button" data-dist="1000">1000m</button>
+                <button class="seg-btn active" type="button" data-dist="1500">1500m</button>
+                <button class="seg-btn" type="button" data-dist="2500">2500m</button>
+              </div>
+              <div class="custom-num-row">
+                <span style="font-size:11.5px;font-weight:800;color:#475569;">직접 입력 (300~5000m):</span>
+                <input id="createDistInput" class="num-input" type="number" min="300" max="5000" step="100" value="1500" />
+              </div>
+            </div>
+
+            <div>
+              <div class="field-label">
+                <span>👥 최대 플레이어 수</span>
+                <span style="color:#0369a1;"><b id="createMaxBadge">6</b>명</span>
+              </div>
+              <div class="seg-row-5" id="createMaxPresets">
+                <button class="seg-btn" type="button" data-max="2">2명</button>
+                <button class="seg-btn" type="button" data-max="4">4명</button>
+                <button class="seg-btn active" type="button" data-max="6">6명</button>
+                <button class="seg-btn" type="button" data-max="8">8명</button>
+                <button class="seg-btn" type="button" data-max="12">12명</button>
+              </div>
+              <div class="custom-num-row">
+                <span style="font-size:11.5px;font-weight:800;color:#475569;">인원 미세 조절 (2~12명):</span>
+                <button id="createMaxMinus" class="stepper-btn" type="button">-</button>
+                <span id="createMaxStepperVal" style="min-width:34px;text-align:center;font-weight:900;font-size:14px;">6명</span>
+                <button id="createMaxPlus" class="stepper-btn" type="button">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="error-line" id="titleError"></div>
+
+        <div class="btn-row" style="margin-top:4px;">
+          <button id="joinRoomBtn" class="btn btn-primary" type="button">🛠️ 방 만들기</button>
+          <button id="muteBtnTitle" class="btn btn-neutral" style="max-width:86px;" type="button">🔊 ON</button>
+        </div>
+
+        <button id="unlockBgmBtn" class="mini-unlock hidden" type="button">🎵 눌러서 타이틀 BGM 재생</button>
+      </div>
+    </div>
+
+    <!-- 2. 대기실 화면 -->
+    <div id="lobbyScreen" class="overlay hidden">
+      <div class="card">
+        <div id="lobbyModeBadge" class="mode-badge mode-local">대기실</div>
+        <h1 style="font-size:21px;">친구들을 기다리는 중...</h1>
+
+        <div class="room-banner">
+          <div style="text-align:left;">
+            <div style="font-size:11px;font-weight:800;color:#475569;">방코드 (친구에게 공유)</div>
+            <div class="room-code-big" id="lobbyCodeVal">ABCD</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <button id="copyInviteBtn" class="btn btn-primary btn-sm" style="padding:6px 10px;font-size:11.5px;" type="button">🔗 초대 링크 복사</button>
+            <button id="copyCodeBtn" class="btn btn-secondary btn-sm" style="padding:5px 10px;font-size:11.5px;" type="button">📋 코드만 복사</button>
+          </div>
+        </div>
+
+        <!-- 대기실 방 설정 (방장은 바로 수정 가능) -->
+        <div class="lobby-settings-grid">
+          <div class="seg-row-2" id="lobbyModeRow">
+            <button class="seg-btn active" type="button" data-mode="classic">⚡ 클래식 부스터</button>
+            <button class="seg-btn" type="button" data-mode="mash">⌨️ → / D 연타</button>
+          </div>
+          <div class="lobby-setting-line">
+            <span>🏁 경기장 길이</span>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <button id="lobbyDistMinus" class="stepper-btn" type="button">-</button>
+              <span id="lobbyDistVal" style="min-width:58px;text-align:center;color:#0369a1;">1500m</span>
+              <button id="lobbyDistPlus" class="stepper-btn" type="button">+</button>
+            </div>
+          </div>
+          <div class="lobby-setting-line">
+            <span>👥 최대 플레이어 수</span>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <button id="lobbyMaxMinus" class="stepper-btn" type="button">-</button>
+              <span id="lobbyMaxVal" style="min-width:58px;text-align:center;color:#0369a1;">6명</span>
+              <button id="lobbyMaxPlus" class="stepper-btn" type="button">+</button>
+            </div>
+          </div>
+          <div id="lobbyHostHint" style="font-size:11px;font-weight:700;color:#64748b;text-align:right;">방장만 변경 가능</div>
+        </div>
+
+        <div class="field-label" style="margin-top:6px;">
+          <span>참가자 (<span id="lobbyCount">1</span>/<span id="lobbyMaxCap">6</span>명)</span>
+          <div id="aiControls" style="display:flex;gap:4px;">
+            <button id="addAiBtn" class="icon-btn" style="padding:3px 8px;font-size:11px;" type="button">+ AI</button>
+            <button id="fillAiBtn" class="icon-btn" style="padding:3px 8px;font-size:11px;" type="button">AI 채우기</button>
+            <button id="clearAiBtn" class="icon-btn" style="padding:3px 8px;font-size:11px;" type="button">비우기</button>
+          </div>
+        </div>
+
+        <div class="player-list" id="lobbyPlayerList"></div>
+
+        <div class="btn-row">
+          <button id="startRaceBtn" class="btn btn-primary" type="button">🚦 레이스 시작!</button>
+          <button id="leaveLobbyBtn" class="btn btn-neutral" style="max-width:105px;" type="button">🚪 나가기</button>
+        </div>
+        <div id="waitingGuestMsg" class="hidden" style="margin-top:8px;font-size:13px;font-weight:800;color:#0369a1;">
+          방장이 레이스를 시작하길 기다리고 있어요...
+        </div>
+
+        <div id="localTipBox" class="tip-note hidden">
+          💡 <b>안내:</b> 현재 <code>CONFIG.firebaseDbUrl</code>이 비어 있어 <b>같은 브라우저 탭 연동 + AI 대전 모드</b>로 실행 중입니다. 다른 기기 친구와 온라인으로 하려면 <code>index.html</code> 맨 위 <code>firebaseDbUrl</code>에 Firebase 주소를 넣어 주세요!
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. 완주 결과 화면 -->
+    <div id="resultScreen" class="overlay hidden">
+      <div class="card">
+        <div id="resultBadge" class="mode-badge mode-online">레이스 완료!</div>
+        <div class="result-title" id="resultTitle">🏆 1등 완주!</div>
+        <div id="resultMetaText" style="font-size:13px;font-weight:700;color:#475569;">방코드 ABCD · 1500m</div>
+        <div id="resultMyStat" class="result-my-stat hidden"></div>
+
+        <div class="result-list" id="resultList"></div>
+
+        <div class="btn-row">
+          <button id="rematchBtn" class="btn btn-primary" type="button">🔄 같은 방 재경기</button>
+          <button id="toLobbyFromResultBtn" class="btn btn-secondary" style="max-width:104px;" type="button">대기실</button>
+          <button id="leaveFromResultBtn" class="btn btn-neutral" style="max-width:90px;" type="button">나가기</button>
+        </div>
+        <div id="guestResultHint" class="hidden" style="margin-top:8px;font-size:12px;font-weight:800;color:#0369a1;">
+          방장이 재경기를 누르면 자동으로 다음 경주가 시작됩니다!
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ==========================================================
+      // 1. 설정 및 상수
+      // ==========================================================
+      const rawCfg = (typeof CONFIG !== "undefined" && CONFIG) ? CONFIG : {};
+      const FIREBASE_DB_URL = String(rawCfg.firebaseDbUrl || "").trim().replace(/\/+$/, "");
+      const IS_ONLINE = /^https:\/\/.+/i.test(FIREBASE_DB_URL);
+      const PLAYER_IMG_URL = String(rawCfg.playerImg || "").trim();
+      const TITLE_BGM_URL = String(rawCfg.titleBgm || "").trim();
+      const GAME_BGM_URL = String(rawCfg.gameBgm || "").trim();
+      const FINISH_SFX_URL = String(rawCfg.finishSfx || "").trim();
+
+      const MIN_DIST = 300;
+      const MAX_DIST = 5000;
+      const MIN_PLAYERS = 2;
+      const MAX_PLAYERS_CAP = 12;
+      const MAX_MASH_SPEED = 92;
+
+      const STORAGE_NAME_KEY = "yangchiman_race_name_v1";
+      const STORAGE_COLOR_KEY = "yangchiman_race_color_v1";
+      const STORAGE_MUTE_KEY = "yangchiman_muted_v1";
+
+      const PALETTES = [
+        {
+          id: "classic", name: "클래식 갈색", badge: "#8b5428",
+          cape1: "#8b5428", cape2: "#72431e", cape3: "#573215", capeLine: "#3f220c",
+          handle: "#e39882", handleHi: "#f4c3b4", bodyLine: "#5c372c",
+          overalls: "#9b875f", overallsDark: "#83704d", overallsLine: "#483921",
+          boot: "#7c4722", bootDark: "#6a3b1b", bootHi: "#9c5e32",
+          paste1: "#e0f7fa", paste2: "#7dd3fc", paste3: "#38bdf8",
+          bristles: ["#6bb3d2", "#f8fafc", "#8bcbb2", "#e4b2b7", "#6bb3d2"],
+          trail: "#38bdf8",
+        },
+        {
+          id: "sky", name: "스카이 블루", badge: "#0284c7",
+          cape1: "#1d4ed8", cape2: "#1e40af", cape3: "#1e3a8a", capeLine: "#172554",
+          handle: "#38bdf8", handleHi: "#bae6fd", bodyLine: "#0c4a6e",
+          overalls: "#2563eb", overallsDark: "#1d4ed8", overallsLine: "#1e3a8a",
+          boot: "#0369a1", bootDark: "#075985", bootHi: "#0ea5e9",
+          paste1: "#e0f2fe", paste2: "#38bdf8", paste3: "#0284c7",
+          bristles: ["#38bdf8", "#f8fafc", "#60a5fa", "#93c5fd", "#0ea5e9"],
+          trail: "#0ea5e9",
+        },
+        {
+          id: "mint", name: "민트 그린", badge: "#059669",
+          cape1: "#047857", cape2: "#065f46", cape3: "#064e3b", capeLine: "#022c22",
+          handle: "#34d399", handleHi: "#a7f3d0", bodyLine: "#065f46",
+          overalls: "#059669", overallsDark: "#047857", overallsLine: "#064e3b",
+          boot: "#0f766e", bootDark: "#115e59", bootHi: "#14b8a6",
+          paste1: "#ecfdf5", paste2: "#6ee7b7", paste3: "#10b981",
+          bristles: ["#34d399", "#f8fafc", "#5eead4", "#86efac", "#10b981"],
+          trail: "#10b981",
+        },
+        {
+          id: "berry", name: "베리 핑크", badge: "#db2777",
+          cape1: "#be185d", cape2: "#9d174d", cape3: "#831843", capeLine: "#500724",
+          handle: "#f472b6", handleHi: "#fbcfe8", bodyLine: "#831843",
+          overalls: "#db2777", overallsDark: "#be185d", overallsLine: "#701a75",
+          boot: "#9d174d", bootDark: "#831843", bootHi: "#ec4899",
+          paste1: "#fdf2f8", paste2: "#f9a8d4", paste3: "#ec4899",
+          bristles: ["#f472b6", "#ffffff", "#fda4af", "#f0abfc", "#ec4899"],
+          trail: "#ec4899",
+        },
+        {
+          id: "sun", name: "썬셋 오렌지", badge: "#ea580c",
+          cape1: "#c2410c", cape2: "#9a3412", cape3: "#7c2d12", capeLine: "#431407",
+          handle: "#fb923c", handleHi: "#fed7aa", bodyLine: "#7c2d12",
+          overalls: "#d97706", overallsDark: "#b45309", overallsLine: "#78350f",
+          boot: "#9a3412", bootDark: "#7c2d12", bootHi: "#f97316",
+          paste1: "#fff7ed", paste2: "#fdba74", paste3: "#f97316",
+          bristles: ["#fb923c", "#ffffff", "#fde047", "#fca5a5", "#f97316"],
+          trail: "#f97316",
+        },
+        {
+          id: "violet", name: "바이올렛", badge: "#7c3aed",
+          cape1: "#6d28d9", cape2: "#5b21b6", cape3: "#4c1d95", capeLine: "#2e1065",
+          handle: "#a78bfa", handleHi: "#ddd6fe", bodyLine: "#4c1d95",
+          overalls: "#7c3aed", overallsDark: "#6d28d9", overallsLine: "#4c1d95",
+          boot: "#5b21b6", bootDark: "#4c1d95", bootHi: "#8b5cf6",
+          paste1: "#f5f3ff", paste2: "#c4b5fd", paste3: "#8b5cf6",
+          bristles: ["#a78bfa", "#ffffff", "#d8b4fe", "#93c5fd", "#7c3aed"],
+          trail: "#8b5cf6",
+        },
+        {
+          id: "gold", name: "골드 옐로우", badge: "#ca8a04",
+          cape1: "#a16207", cape2: "#854d0e", cape3: "#713f12", capeLine: "#422006",
+          handle: "#facc15", handleHi: "#fef08a", bodyLine: "#713f12",
+          overalls: "#ca8a04", overallsDark: "#a16207", overallsLine: "#713f12",
+          boot: "#854d0e", bootDark: "#713f12", bootHi: "#eab308",
+          paste1: "#fefce8", paste2: "#fde047", paste3: "#eab308",
+          bristles: ["#facc15", "#ffffff", "#fdba74", "#fef08a", "#eab308"],
+          trail: "#eab308",
+        },
+        {
+          id: "dark", name: "다크 나이트", badge: "#334155",
+          cape1: "#b91c1c", cape2: "#991b1b", cape3: "#7f1d1d", capeLine: "#450a0a",
+          handle: "#475569", handleHi: "#94a3b8", bodyLine: "#0f172a",
+          overalls: "#1e293b", overallsDark: "#0f172a", overallsLine: "#020617",
+          boot: "#334155", bootDark: "#1e293b", bootHi: "#64748b",
+          paste1: "#e2e8f0", paste2: "#94a3b8", paste3: "#38bdf8",
+          bristles: ["#64748b", "#f8fafc", "#ef4444", "#38bdf8", "#334155"],
+          trail: "#ef4444",
+        },
+        {
+          id: "ruby", name: "루비 레드", badge: "#dc2626",
+          cape1: "#b91c1c", cape2: "#991b1b", cape3: "#7f1d1d", capeLine: "#450a0a",
+          handle: "#f87171", handleHi: "#fecaca", bodyLine: "#7f1d1d",
+          overalls: "#dc2626", overallsDark: "#b91c1c", overallsLine: "#7f1d1d",
+          boot: "#991b1b", bootDark: "#7f1d1d", bootHi: "#ef4444",
+          paste1: "#fef2f2", paste2: "#fca5a5", paste3: "#ef4444",
+          bristles: ["#f87171", "#ffffff", "#fde047", "#fecaca", "#dc2626"],
+          trail: "#ef4444",
+        },
+        {
+          id: "lime", name: "라임 그린", badge: "#65a30d",
+          cape1: "#4d7c0f", cape2: "#3f6212", cape3: "#365314", capeLine: "#1a2e05",
+          handle: "#a3e635", handleHi: "#d9f99d", bodyLine: "#365314",
+          overalls: "#65a30d", overallsDark: "#4d7c0f", overallsLine: "#365314",
+          boot: "#4d7c0f", bootDark: "#3f6212", bootHi: "#84cc16",
+          paste1: "#f7fee7", paste2: "#bef264", paste3: "#84cc16",
+          bristles: ["#a3e635", "#ffffff", "#4ade80", "#fde047", "#65a30d"],
+          trail: "#84cc16",
+        },
+        {
+          id: "teal", name: "청록 시안", badge: "#0891b2",
+          cape1: "#0e7490", cape2: "#155e75", cape3: "#164e63", capeLine: "#083344",
+          handle: "#22d3ee", handleHi: "#a5f3fc", bodyLine: "#164e63",
+          overalls: "#0891b2", overallsDark: "#0e7490", overallsLine: "#164e63",
+          boot: "#155e75", bootDark: "#164e63", bootHi: "#06b6d4",
+          paste1: "#ecfeff", paste2: "#67e8f9", paste3: "#06b6d4",
+          bristles: ["#22d3ee", "#ffffff", "#2dd4bf", "#a5f3fc", "#0891b2"],
+          trail: "#06b6d4",
+        },
+        {
+          id: "coral", name: "코랄 피치", badge: "#e11d48",
+          cape1: "#be123c", cape2: "#9f1239", cape3: "#881337", capeLine: "#4c0519",
+          handle: "#fb7185", handleHi: "#fecdd3", bodyLine: "#881337",
+          overalls: "#f43f5e", overallsDark: "#e11d48", overallsLine: "#881337",
+          boot: "#9f1239", bootDark: "#881337", bootHi: "#fb7185",
+          paste1: "#fff1f2", paste2: "#fda4af", paste3: "#fb7185",
+          bristles: ["#fb7185", "#ffffff", "#fdba74", "#fecdd3", "#f43f5e"],
+          trail: "#fb7185",
+        },
+      ];
+
+      function getPalette(id) {
+        return PALETTES.find((p) => p.id === id) || PALETTES[0];
+      }
+
+      const AI_NAMES = [
+        "치약요정", "민트맨", "가글킹", "거품돌이", "칫솔장인",
+        "상쾌왕", "하얀이", "치실닌자", "소다맨", "뽀득이", "쿨민트",
+      ];
+
+      function readStore(k, fb) {
+        try { const v = localStorage.getItem(k); return v === null ? fb : v; } catch (_) { return fb; }
+      }
+      function writeStore(k, v) {
+        try { localStorage.setItem(k, v); } catch (_) {}
+      }
+
+      function randomRoomCode() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let out = "";
+        for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function randomId(prefix) {
+        return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
+      }
+
+      function sanitizeCode(raw) {
+        return String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+      }
+
+      function sanitizeName(raw) {
+        return String(raw || "").trim().replace(/\s+/g, " ").slice(0, 10);
+      }
+
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+
+      function normalizeDist(raw) {
+        return clamp(Math.round(Number(raw) || 1500), MIN_DIST, MAX_DIST);
+      }
+      function normalizeMaxPlayers(raw) {
+        return clamp(Math.round(Number(raw) || 6), MIN_PLAYERS, MAX_PLAYERS_CAP);
+      }
+      function normalizeGameMode(raw) {
+        return raw === "mash" ? "mash" : "classic";
+      }
+      function modeLabel(mode) {
+        return mode === "mash" ? "→ / D 연타" : "클래식 부스터";
+      }
+
+      function hashString(str) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619) >>> 0;
+        }
+        return h >>> 0;
+      }
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // ==========================================================
+      // 2. DOM 참조
+      // ==========================================================
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const previewCanvas = document.getElementById("previewCanvas");
+      const pCtx = previewCanvas.getContext("2d");
+
+      const hud = document.getElementById("hud");
+      const hudRank = document.getElementById("hudRank");
+      const hudDist = document.getElementById("hudDist");
+      const hudTimer = document.getElementById("hudTimer");
+      const hudRoom = document.getElementById("hudRoom");
+      const hudSpeed = document.getElementById("hudSpeed");
+      const hudBoostInfo = document.getElementById("hudBoostInfo");
+      const raceTrack = document.getElementById("raceTrack");
+
+      const countdownOverlay = document.getElementById("countdownOverlay");
+      const countdownNum = document.getElementById("countdownNum");
+
+      const joystick = document.getElementById("joystick");
+      const joyKnob = document.getElementById("joyKnob");
+      const joyHint = document.getElementById("joyHint");
+
+      const mashPanel = document.getElementById("mashPanel");
+      const mashBtn = document.getElementById("mashBtn");
+      const mashCpsText = document.getElementById("mashCpsText");
+
+      const titleScreen = document.getElementById("titleScreen");
+      const lobbyScreen = document.getElementById("lobbyScreen");
+      const resultScreen = document.getElementById("resultScreen");
+
+      const modeBadge = document.getElementById("modeBadge");
+      const inviteNotice = document.getElementById("inviteNotice");
+      const previewNamePill = document.getElementById("previewNamePill");
+      const nameInput = document.getElementById("nameInput");
+      const colorGrid = document.getElementById("colorGrid");
+      const selectedColorName = document.getElementById("selectedColorName");
+
+      const tabCreateBtn = document.getElementById("tabCreateBtn");
+      const tabJoinBtn = document.getElementById("tabJoinBtn");
+      const roomCodeLabel = document.getElementById("roomCodeLabel");
+      const roomInput = document.getElementById("roomInput");
+      const randomCodeBtn = document.getElementById("randomCodeBtn");
+      const createOptionsBox = document.getElementById("createOptionsBox");
+      const createModeRow = document.getElementById("createModeRow");
+      const createModeHint = document.getElementById("createModeHint");
+      const createDistBadge = document.getElementById("createDistBadge");
+      const createDistPresets = document.getElementById("createDistPresets");
+      const createDistInput = document.getElementById("createDistInput");
+      const createMaxBadge = document.getElementById("createMaxBadge");
+      const createMaxPresets = document.getElementById("createMaxPresets");
+      const createMaxMinus = document.getElementById("createMaxMinus");
+      const createMaxPlus = document.getElementById("createMaxPlus");
+      const createMaxStepperVal = document.getElementById("createMaxStepperVal");
+      const joinRoomBtn = document.getElementById("joinRoomBtn");
+      const titleError = document.getElementById("titleError");
+      const unlockBgmBtn = document.getElementById("unlockBgmBtn");
+
+      const lobbyModeBadge = document.getElementById("lobbyModeBadge");
+      const lobbyCodeVal = document.getElementById("lobbyCodeVal");
+      const copyInviteBtn = document.getElementById("copyInviteBtn");
+      const copyCodeBtn = document.getElementById("copyCodeBtn");
+      const lobbyModeRow = document.getElementById("lobbyModeRow");
+      const lobbyDistMinus = document.getElementById("lobbyDistMinus");
+      const lobbyDistPlus = document.getElementById("lobbyDistPlus");
+      const lobbyDistVal = document.getElementById("lobbyDistVal");
+      const lobbyMaxMinus = document.getElementById("lobbyMaxMinus");
+      const lobbyMaxPlus = document.getElementById("lobbyMaxPlus");
+      const lobbyMaxVal = document.getElementById("lobbyMaxVal");
+      const lobbyHostHint = document.getElementById("lobbyHostHint");
+      const lobbyCount = document.getElementById("lobbyCount");
+      const lobbyMaxCap = document.getElementById("lobbyMaxCap");
+      const aiControls = document.getElementById("aiControls");
+      const lobbyPlayerList = document.getElementById("lobbyPlayerList");
+      const startRaceBtn = document.getElementById("startRaceBtn");
+      const waitingGuestMsg = document.getElementById("waitingGuestMsg");
+      const localTipBox = document.getElementById("localTipBox");
+
+      const resultTitle = document.getElementById("resultTitle");
+      const resultMetaText = document.getElementById("resultMetaText");
+      const resultMyStat = document.getElementById("resultMyStat");
+      const resultList = document.getElementById("resultList");
+      const rematchBtn = document.getElementById("rematchBtn");
+      const toLobbyFromResultBtn = document.getElementById("toLobbyFromResultBtn");
+      const guestResultHint = document.getElementById("guestResultHint");
+
+      const muteBtnHud = document.getElementById("muteBtnHud");
+      const muteBtnTitle = document.getElementById("muteBtnTitle");
+
+      // ==========================================================
+      // 3. 상태 & 사용자 프로필
+      // ==========================================================
+      const myId = randomId("p");
+      let myName = sanitizeName(readStore(STORAGE_NAME_KEY, "")) || "";
+      let myColorId = readStore(STORAGE_COLOR_KEY, "classic");
+      if (!PALETTES.some((p) => p.id === myColorId)) myColorId = "classic";
+      let muted = readStore(STORAGE_MUTE_KEY, "0") === "1";
+
+      let entryMode = "create"; // 'create' | 'join'
+      let draftGameMode = "classic"; // 'classic' | 'mash'
+      let draftDist = 1500;
+      let draftMaxPlayers = 6;
+
+      let screen = "title"; // 'title' | 'lobby' | 'countdown' | 'racing' | 'results'
+      let roomCode = "";
+      let isHost = false;
+      let gameMode = "classic"; // 'classic' | 'mash'
+      let raceDist = 1500;
+      let maxPlayers = 6;
+      let roundNum = 0;
+      let currentSeed = 12345;
+      let startedRoundKey = "";
+
+      const players = new Map();
+      const aiMeta = new Map();
+      const aiCourses = new Map(); // classic 모드에서 AI별 서로 다른 부스터 코스
+
+      const mePhys = {
+        progress: 0,
+        yNorm: 0.5,
+        vyNorm: 0,
+        baseSpeed: 32,
+        boostTimer: 0,
+        boostBonus: 0,
+        boostIsSuper: false,
+        combo: 0,
+        maxCombo: 0,
+        finished: false,
+        finishTime: 0,
+        speed: 32,
+        maxSpeed: 32,
+        mashTotal: 0,
+        mashMaxCps: 0,
+      };
+
+      let mashTimestamps = [];
+      let lastMashAcceptedAt = 0;
+      let mashPulseTimer = 0;
+
+      let items = []; // 내 개인 부스터 코스
+      let particles = [];
+      let popups = [];
+      let clouds = [];
+      let speedLines = [];
+      let elapsed = 0;
+      let raceTime = 0;
+      let countdownRemain = 0;
+      let lastCdDigit = -1;
+      let myJoinedAt = 0;
+      let roomHostId = "";
+      let sessionSeq = 0;
+
+      // 해상도
+      let VW = 960;
+      let VH = 540;
+      let dpr = 1;
+      let scale = 1;
+
+      function resize() {
+        const rect = canvas.getBoundingClientRect();
+        const cw = Math.max(240, rect.width || window.innerWidth);
+        const ch = Math.max(240, rect.height || window.innerHeight);
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+        if (cw / ch >= 1.1) {
+          VH = 540;
+          scale = ch / VH;
+          VW = cw / scale;
+        } else {
+          VW = 540;
+          scale = cw / VW;
+          VH = ch / scale;
+        }
+        ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function getTrackMetrics() {
+        const top = 112;
+        const bottom = gameMode === "mash" ? VH - 134 : VH - 42;
+        const height = Math.max(150, bottom - top);
+        const ppm = clamp(VW / 68, 7.6, 13.5);
+        const playerScreenX = clamp(VW * 0.22, 88, 220);
+        const crowdScale = players.size >= 9 ? 0.8 : players.size >= 6 ? 0.9 : 1.0;
+        const charSize = clamp(ppm * 5.6 * crowdScale, 44, 74);
+        return { top, bottom, height, ppm, playerScreenX, charSize };
+      }
+
+      for (let i = 0; i < 8; i++) {
+        clouds.push({
+          x: i * 210 + Math.random() * 80,
+          y: 45 + Math.random() * 360,
+          r: 20 + Math.random() * 30,
+          speed: 18 + Math.random() * 28,
+          alpha: 0.26 + Math.random() * 0.32,
+        });
+      }
+      for (let i = 0; i < 18; i++) {
+        speedLines.push({
+          x: Math.random() * 1200,
+          y: Math.random() * 900,
+          len: 50 + Math.random() * 95,
+          spd: 820 + Math.random() * 520,
+        });
+      }
+
+      const customPlayerImg = { el: null, ok: false };
+      if (PLAYER_IMG_URL) {
+        const img = new Image();
+        img.onload = () => { customPlayerImg.el = img; customPlayerImg.ok = true; };
+        img.onerror = () => { customPlayerImg.ok = false; };
+        img.src = PLAYER_IMG_URL;
+      }
+
+      // ==========================================================
+      // 4. 오디오 & 내장 효과음
+      // ==========================================================
+      const titleAudio = new Audio();
+      titleAudio.loop = true; titleAudio.volume = 0.45;
+      if (TITLE_BGM_URL) titleAudio.src = TITLE_BGM_URL;
+
+      const gameAudio = new Audio();
+      gameAudio.loop = true; gameAudio.volume = 0.45;
+      if (GAME_BGM_URL) gameAudio.src = GAME_BGM_URL;
+
+      const finishAudio = new Audio();
+      finishAudio.loop = false; finishAudio.volume = 0.85;
+      if (FINISH_SFX_URL) finishAudio.src = FINISH_SFX_URL;
+
+      function stopAudio(el) {
+        try { el.pause(); if (el.readyState > 0) el.currentTime = 0; } catch (_) {}
+      }
+      function playAudioSafe(el, url, onFail) {
+        if (!url || muted) return;
+        try {
+          const p = el.play();
+          if (p && typeof p.catch === "function") p.catch(() => { if (onFail) onFail(); });
+        } catch (_) { if (onFail) onFail(); }
+      }
+
+      let actx = null;
+      function ensureAudioCtx() {
+        try {
+          if (!actx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) actx = new AC();
+          }
+          if (actx && actx.state === "suspended") actx.resume();
+        } catch (_) {}
+      }
+
+      function playTone(freq, dur, type, vol, slideTo) {
+        if (muted || !actx) return;
+        try {
+          const now = actx.currentTime;
+          const osc = actx.createOscillator();
+          const gain = actx.createGain();
+          osc.type = type || "triangle";
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          gain.gain.setValueAtTime(vol || 0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain); gain.connect(actx.destination);
+          osc.start(now); osc.stop(now + dur + 0.02);
+        } catch (_) {}
+      }
+
+      function playBoostSfx(kind) {
+        if (kind === "super") playTone(380, 0.28, "sawtooth", 0.13, 1280);
+        else if (kind === "ring") playTone(520, 0.24, "sine", 0.16, 1180);
+        else playTone(300, 0.2, "triangle", 0.15, 920);
+      }
+
+      function playFinishFanfare() {
+        if (FINISH_SFX_URL && !muted) {
+          stopAudio(finishAudio);
+          playAudioSafe(finishAudio, FINISH_SFX_URL);
+          return;
+        }
+        if (muted || !actx) return;
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          setTimeout(() => playTone(f, 0.28, "triangle", 0.14), idx * 90);
+        });
+      }
+
+      function updateMuteUI() {
+        muteBtnHud.textContent = muted ? "🔇" : "🔊";
+        muteBtnTitle.textContent = muted ? "🔇 OFF" : "🔊 ON";
+      }
+
+      function toggleMute() {
+        muted = !muted;
+        writeStore(STORAGE_MUTE_KEY, muted ? "1" : "0");
+        updateMuteUI();
+        if (muted) {
+          stopAudio(titleAudio); stopAudio(gameAudio); stopAudio(finishAudio);
+          unlockBgmBtn.classList.add("hidden");
+        } else {
+          if (screen === "title" || screen === "lobby") tryPlayTitleBgm();
+          if (screen === "racing") playAudioSafe(gameAudio, GAME_BGM_URL);
+        }
+      }
+
+      function tryPlayTitleBgm() {
+        if (!TITLE_BGM_URL || muted || (screen !== "title" && screen !== "lobby")) {
+          unlockBgmBtn.classList.add("hidden");
+          return;
+        }
+        stopAudio(gameAudio);
+        unlockBgmBtn.classList.add("hidden");
+        playAudioSafe(titleAudio, TITLE_BGM_URL, () => {
+          if (screen === "title" && TITLE_BGM_URL && !muted) unlockBgmBtn.classList.remove("hidden");
+        });
+      }
+
+      function unlockAudioOnce() {
+        ensureAudioCtx();
+        if ((screen === "title" || screen === "lobby") && TITLE_BGM_URL && !muted && titleAudio.paused) {
+          tryPlayTitleBgm();
+        }
+      }
+      window.addEventListener("touchstart", unlockAudioOnce, { passive: true });
+      window.addEventListener("mousedown", unlockAudioOnce, { passive: true });
+      window.addEventListener("keydown", unlockAudioOnce, { passive: true });
+
+      // ==========================================================
+      // 5. 코스 생성 (클래식 모드: 개수·종류 동일, 플레이어별 위치만 미세 변형!)
+      // ==========================================================
+      function buildBaseCourse(seed, dist) {
+        const base = [];
+        const rng = mulberry32(seed);
+        let x = 52;
+        while (x < dist - 28) {
+          const r = rng();
+          if (r < 0.22) {
+            base.push({
+              type: "ring",
+              x,
+              yNorm: 0.18 + rng() * 0.64,
+              phase: rng() * Math.PI * 2,
+            });
+            x += 58 + rng() * 34;
+          } else {
+            const laneA = 0.16 + rng() * 0.68;
+            const isSuper = rng() < 0.22;
+            base.push({
+              type: isSuper ? "super" : "boost",
+              x,
+              yNorm: laneA,
+              phase: rng() * Math.PI * 2,
+            });
+            if (rng() < 0.42) {
+              const laneB = laneA > 0.5 ? 0.14 + rng() * 0.26 : 0.60 + rng() * 0.26;
+              base.push({
+                type: isSuper ? "boost" : (rng() < 0.24 ? "super" : "boost"),
+                x: x + (rng() - 0.5) * 14,
+                yNorm: laneB,
+                phase: rng() * Math.PI * 2,
+              });
+            }
+            x += 46 + rng() * 36;
+          }
+        }
+        return base;
+      }
+
+      function buildPlayerCourse(baseCourse, seed, dist, playerId) {
+        const rng = mulberry32((seed ^ hashString(`${seed}_${playerId}`)) >>> 0);
+        const minX = 36;
+        const maxX = Math.max(44, dist - 26);
+        return baseCourse.map((b) => {
+          // 같은 개수·종류를 유지하되 플레이어마다 x는 ±9m, y는 ±0.17만큼 조금씩 다르게 배치!
+          const dx = (rng() - 0.5) * 18;
+          const dy = (rng() - 0.5) * 0.34;
+          return {
+            type: b.type,
+            x: clamp(b.x + dx, minX, maxX),
+            yNorm: clamp(b.yNorm + dy, 0.12, 0.88),
+            taken: false,
+            phase: b.phase + rng() * 1.8,
+          };
+        });
+      }
+
+      // ==========================================================
+      // 6. 멀티플레이 통신 레이어 (Firebase REST + BroadcastChannel)
+      // ==========================================================
+      let bc = null;
+      let netPollTimer = null;
+      let netPushTimer = null;
+      let aiOnlinePushTick = 0;
+      let joinWaitTimer = null;
+      let pollInFlight = false;
+      let pushInFlight = false;
+      let activeSession = false;
+
+      function getMySnapshot() {
+        return {
+          id: myId,
+          name: myName,
+          colorId: myColorId,
+          isAi: false,
+          progress: Math.round(mePhys.progress * 100) / 100,
+          yNorm: Math.round(mePhys.yNorm * 1000) / 1000,
+          vyNorm: Math.round(mePhys.vyNorm * 1000) / 1000,
+          boost: gameMode === "mash"
+            ? (mePhys.speed >= 62 ? 2 : mePhys.speed >= 36 ? 1 : 0)
+            : (mePhys.boostTimer > 0 ? (mePhys.boostIsSuper ? 2 : 1) : 0),
+          combo: gameMode === "mash" ? mePhys.mashTotal : mePhys.combo,
+          finished: mePhys.finished,
+          finishTime: Math.round(mePhys.finishTime * 100) / 100,
+          joinedAt: myJoinedAt,
+          lastSeen: Date.now(),
+        };
+      }
+
+      function upsertPlayer(data, isLocalAi) {
+        if (!data || !data.id) return;
+        const prev = players.get(data.id);
+        if (prev) {
+          prev.name = sanitizeName(data.name) || "양치맨";
+          prev.colorId = PALETTES.some((p) => p.id === data.colorId) ? data.colorId : "classic";
+          prev.isAi = !!data.isAi;
+          prev.targetProgress = Number(data.progress) || 0;
+          prev.targetYNorm = clamp(Number(data.yNorm) || 0.5, 0, 1);
+          prev.vyNorm = Number(data.vyNorm) || 0;
+          prev.boost = Number(data.boost) || 0;
+          prev.combo = Number(data.combo) || 0;
+          prev.finished = !!data.finished;
+          prev.finishTime = Number(data.finishTime) || 0;
+          prev.joinedAt = Number(data.joinedAt) || prev.joinedAt || Date.now();
+          prev.lastSeen = Number(data.lastSeen) || Date.now();
+          if (isLocalAi || data.id === myId) {
+            prev.displayProgress = prev.targetProgress;
+            prev.displayYNorm = prev.targetYNorm;
+          }
+        } else {
+          players.set(data.id, {
+            id: data.id,
+            name: sanitizeName(data.name) || "양치맨",
+            colorId: PALETTES.some((p) => p.id === data.colorId) ? data.colorId : "classic",
+            isAi: !!data.isAi,
+            targetProgress: Number(data.progress) || 0,
+            displayProgress: Number(data.progress) || 0,
+            targetYNorm: clamp(Number(data.yNorm) || 0.5, 0, 1),
+            displayYNorm: clamp(Number(data.yNorm) || 0.5, 0, 1),
+            vyNorm: Number(data.vyNorm) || 0,
+            boost: Number(data.boost) || 0,
+            combo: Number(data.combo) || 0,
+            finished: !!data.finished,
+            finishTime: Number(data.finishTime) || 0,
+            joinedAt: Number(data.joinedAt) || Date.now(),
+            lastSeen: Number(data.lastSeen) || Date.now(),
+          });
+        }
+      }
+
+      async function fbFetch(path, method, body, keepalive) {
+        const opts = {
+          method: method || "GET",
+          headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          keepalive: !!keepalive,
+        };
+        const res = await fetch(`${FIREBASE_DB_URL}/rooms/${roomCode}${path}.json`, opts);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (method === "DELETE") return null;
+        return await res.json();
+      }
+
+      function trimExcessAiForHost() {
+        if (!isHost) return;
+        while (players.size > maxPlayers) {
+          const aiEntry = [...players.values()].reverse().find((p) => p.isAi);
+          if (!aiEntry) break;
+          players.delete(aiEntry.id);
+          aiMeta.delete(aiEntry.id);
+          aiCourses.delete(aiEntry.id);
+          if (IS_ONLINE) fbFetch(`/players/${aiEntry.id}`, "DELETE").catch(() => {});
+          else sendBc({ type: "leave", id: aiEntry.id });
+        }
+      }
+
+      function applyRoomMeta(meta) {
+        if (!meta || typeof meta !== "object") return;
+        if (meta.hostId) roomHostId = meta.hostId;
+        isHost = roomHostId === myId;
+        if (meta.gameMode !== undefined) gameMode = normalizeGameMode(meta.gameMode);
+        if (meta.raceDist !== undefined) raceDist = normalizeDist(meta.raceDist);
+        if (meta.maxPlayers !== undefined) maxPlayers = normalizeMaxPlayers(meta.maxPlayers);
+
+        const mRound = Number(meta.round) || 0;
+        const mSeed = Number(meta.seed) || 12345;
+        const mStatus = meta.status || "lobby";
+
+        if (mStatus === "lobby" && (screen === "racing" || screen === "countdown" || screen === "results")) {
+          roundNum = mRound;
+          openLobbyView();
+        } else if ((mStatus === "countdown" || mStatus === "racing") && mRound > 0) {
+          const key = `${roomCode}_${mRound}_${mSeed}`;
+          if (startedRoundKey !== key) {
+            startedRoundKey = key;
+            roundNum = mRound;
+            currentSeed = mSeed;
+            beginRaceCountdown(mSeed, raceDist, gameMode);
+          }
+        }
+      }
+
+      function pruneStaleAndElectHost(nowMs) {
+        const staleLimit = IS_ONLINE ? 15000 : 12000;
+        for (const [pid, p] of [...players.entries()]) {
+          if (pid === myId) continue;
+          if (p.isAi && isHost) continue;
+          if (nowMs - p.lastSeen > staleLimit) {
+            players.delete(pid);
+            aiMeta.delete(pid);
+            aiCourses.delete(pid);
+          }
+        }
+        if (!players.has(roomHostId)) {
+          const humans = [...players.values()].filter((p) => !p.isAi).sort((a, b) => a.joinedAt - b.joinedAt);
+          if (humans.length > 0) {
+            roomHostId = humans[0].id;
+            const becameHost = roomHostId === myId && !isHost;
+            isHost = roomHostId === myId;
+            if (becameHost && IS_ONLINE) {
+              fbFetch("/meta", "PATCH", { hostId: myId, updatedAt: Date.now() }).catch(() => {});
+            }
+          }
+        }
+        trimExcessAiForHost();
+      }
+
+      function sendBc(msg) {
+        if (bc) {
+          try { bc.postMessage({ ...msg, roomCode, senderId: myId }); } catch (_) {}
+        }
+      }
+
+      function broadcastMeta(status) {
+        const meta = {
+          hostId: roomHostId,
+          status,
+          gameMode,
+          round: roundNum,
+          raceDist,
+          maxPlayers,
+          seed: currentSeed,
+          updatedAt: Date.now(),
+        };
+        if (IS_ONLINE) {
+          fbFetch("/meta", "PATCH", meta).catch(() => {});
+        } else {
+          sendBc({ type: "meta", meta });
+        }
+      }
+
+      function pushMyStateNow() {
+        const snap = getMySnapshot();
+        upsertPlayer(snap, false);
+        if (IS_ONLINE) {
+          if (pushInFlight) return;
+          pushInFlight = true;
+          fbFetch(`/players/${myId}`, "PUT", snap)
+            .catch(() => {})
+            .finally(() => { pushInFlight = false; });
+        } else {
+          sendBc({ type: "player", player: snap });
+          if (isHost) {
+            const aiList = [...players.values()].filter((p) => p.isAi).map((p) => ({
+              id: p.id, name: p.name, colorId: p.colorId, isAi: true,
+              progress: Math.round(p.displayProgress * 100) / 100,
+              yNorm: Math.round(p.displayYNorm * 1000) / 1000,
+              vyNorm: p.vyNorm, boost: p.boost, combo: p.combo,
+              finished: p.finished, finishTime: Math.round(p.finishTime * 100) / 100,
+              joinedAt: p.joinedAt, lastSeen: Date.now(),
+            }));
+            if (aiList.length > 0) sendBc({ type: "aiBatch", players: aiList });
+          }
+        }
+      }
+
+      async function pollOnlineRoom(mySeq) {
+        if (!activeSession || !IS_ONLINE || pollInFlight || mySeq !== sessionSeq) return;
+        pollInFlight = true;
+        try {
+          const data = await fbFetch("", "GET");
+          if (!activeSession || mySeq !== sessionSeq) return;
+          if (data && typeof data === "object") {
+            if (data.meta) applyRoomMeta(data.meta);
+            if (data.players && typeof data.players === "object") {
+              const aliveIds = new Set();
+              for (const pid of Object.keys(data.players)) {
+                aliveIds.add(pid);
+                if (pid === myId) continue;
+                const p = data.players[pid];
+                if (p && p.isAi && isHost && aiMeta.has(pid)) continue;
+                upsertPlayer(p, false);
+              }
+              for (const pid of [...players.keys()]) {
+                if (pid === myId) continue;
+                if (!aliveIds.has(pid) && !(players.get(pid)?.isAi && isHost)) {
+                  players.delete(pid);
+                }
+              }
+            }
+          }
+          pruneStaleAndElectHost(Date.now());
+          if (screen === "lobby") renderLobbyUI();
+          if (screen === "results") renderResultUI();
+        } catch (_) {
+          // 일시 네트워크 지연 무시
+        } finally {
+          pollInFlight = false;
+        }
+      }
+
+      function tuneOnlinePollInterval(ms) {
+        if (!IS_ONLINE || !activeSession) return;
+        if (netPollTimer) clearInterval(netPollTimer);
+        const mySeq = sessionSeq;
+        netPollTimer = setInterval(() => pollOnlineRoom(mySeq), ms);
+      }
+
+      function stopNetworking(sendDelete) {
+        sessionSeq += 1;
+        activeSession = false;
+        if (joinWaitTimer) { clearTimeout(joinWaitTimer); joinWaitTimer = null; }
+        if (netPollTimer) { clearInterval(netPollTimer); netPollTimer = null; }
+        if (netPushTimer) { clearInterval(netPushTimer); netPushTimer = null; }
+        if (sendDelete && roomCode) {
+          if (IS_ONLINE) {
+            fbFetch(`/players/${myId}`, "DELETE", undefined, true).catch(() => {});
+          } else {
+            sendBc({ type: "leave", id: myId });
+          }
+        }
+        if (bc) {
+          try { bc.close(); } catch (_) {}
+          bc = null;
+        }
+      }
+
+      function startOnlinePushLoop() {
+        if (netPushTimer) clearInterval(netPushTimer);
+        netPushTimer = setInterval(() => {
+          if (!activeSession) return;
+          if (screen === "racing" || screen === "countdown") {
+            pushMyStateNow();
+          } else if (screen === "lobby" || screen === "results") {
+            if (Math.random() < 0.45) pushMyStateNow();
+          }
+          if (IS_ONLINE && isHost && (screen === "racing" || screen === "countdown" || screen === "results")) {
+            aiOnlinePushTick += 1;
+            if (screen !== "results" || aiOnlinePushTick % 2 === 0) {
+              for (const [pid, p] of players.entries()) {
+                if (!p.isAi) continue;
+                fbFetch(`/players/${pid}`, "PUT", {
+                  id: p.id, name: p.name, colorId: p.colorId, isAi: true,
+                  progress: Math.round(p.displayProgress * 100) / 100,
+                  yNorm: Math.round(p.displayYNorm * 1000) / 1000,
+                  vyNorm: p.vyNorm, boost: p.boost, combo: p.combo,
+                  finished: p.finished, finishTime: Math.round(p.finishTime * 100) / 100,
+                  joinedAt: p.joinedAt, lastSeen: Date.now(),
+                }).catch(() => {});
+              }
+            }
+          }
+        }, 200);
+      }
+
+      async function enterRoomAction() {
+        titleError.textContent = "";
+        myName = sanitizeName(nameInput.value) || "양치맨";
+        nameInput.value = myName;
+        writeStore(STORAGE_NAME_KEY, myName);
+        writeStore(STORAGE_COLOR_KEY, myColorId);
+
+        let code = sanitizeCode(roomInput.value);
+        if (entryMode === "create") {
+          if (code.length === 0) {
+            code = randomRoomCode();
+            roomInput.value = code;
+          } else if (code.length < 3) {
+            titleError.textContent = "방코드는 3자 이상 입력하거나 비워 두세요!";
+            return;
+          }
+          draftDist = normalizeDist(createDistInput.value);
+          createDistInput.value = String(draftDist);
+          draftMaxPlayers = normalizeMaxPlayers(draftMaxPlayers);
+        } else {
+          if (code.length < 3) {
+            titleError.textContent = "입장할 방코드(3~8자)를 정확히 입력해 주세요!";
+            return;
+          }
+        }
+
+        roomCode = code;
+        ensureAudioCtx();
+        stopNetworking(false);
+        const mySeq = sessionSeq;
+        players.clear();
+        aiMeta.clear();
+        aiCourses.clear();
+        startedRoundKey = "";
+        myJoinedAt = Date.now();
+        mePhys.progress = 0; mePhys.yNorm = 0.5; mePhys.vyNorm = 0;
+        mePhys.finished = false; mePhys.finishTime = 0; mePhys.boostTimer = 0; mePhys.combo = 0;
+        mePhys.mashTotal = 0; mePhys.mashMaxCps = 0;
+
+        const btn = joinRoomBtn;
+        btn.disabled = true;
+        btn.textContent = entryMode === "create" ? "방 만드는 중..." : "입장 중...";
+
+        const restoreBtn = () => {
+          btn.disabled = false;
+          btn.textContent = entryMode === "create" ? "🛠️ 방 만들기" : "🚪 방 입장하기";
+        };
+
+        if (IS_ONLINE) {
+          try {
+            const roomData = await fbFetch("", "GET");
+            if (mySeq !== sessionSeq) { restoreBtn(); return; }
+
+            const existingMeta = roomData && roomData.meta ? roomData.meta : null;
+            const existingPlayers = roomData && roomData.players ? roomData.players : {};
+            const nowMs = Date.now();
+            const activeHumans = Object.values(existingPlayers).filter(
+              (p) => p && !p.isAi && p.id !== myId && nowMs - (p.lastSeen || 0) < 15000
+            );
+
+            if (entryMode === "create") {
+              if (activeHumans.length > 0) {
+                titleError.textContent = `방코드 '${roomCode}'는 이미 사용 중이에요! [🎲 랜덤] 또는 [방 입장]을 이용하세요.`;
+                restoreBtn();
+                return;
+              }
+              activeSession = true;
+              roomHostId = myId;
+              isHost = true;
+              gameMode = draftGameMode;
+              raceDist = draftDist;
+              maxPlayers = draftMaxPlayers;
+              roundNum = 0;
+              const snap = getMySnapshot();
+              upsertPlayer(snap, false);
+              await fbFetch("", "PUT", {
+                meta: {
+                  hostId: myId, status: "lobby", gameMode, round: 0,
+                  raceDist, maxPlayers, seed: 12345, updatedAt: nowMs,
+                },
+                players: { [myId]: snap },
+              });
+            } else {
+              if (!existingMeta || activeHumans.length === 0) {
+                titleError.textContent = `'${roomCode}' 방이 없거나 방장이 나갔어요! 코드를 확인해 주세요.`;
+                restoreBtn();
+                return;
+              }
+              if (existingMeta.status === "racing" || existingMeta.status === "countdown") {
+                titleError.textContent = "이미 레이스가 시작된 방이에요! 끝나면 다시 입장해 주세요.";
+                restoreBtn();
+                return;
+              }
+              const cap = normalizeMaxPlayers(existingMeta.maxPlayers);
+              if (activeHumans.length >= cap) {
+                titleError.textContent = `방이 꽉 찼어요! (최대 ${cap}명)`;
+                restoreBtn();
+                return;
+              }
+              activeSession = true;
+              roomHostId = existingMeta.hostId || activeHumans[0].id;
+              isHost = roomHostId === myId;
+              gameMode = normalizeGameMode(existingMeta.gameMode);
+              raceDist = normalizeDist(existingMeta.raceDist);
+              maxPlayers = cap;
+              roundNum = Number(existingMeta.round) || 0;
+              for (const p of Object.values(existingPlayers)) {
+                if (p && p.id !== myId) upsertPlayer(p, false);
+              }
+              const snap = getMySnapshot();
+              upsertPlayer(snap, false);
+              await fbFetch(`/players/${myId}`, "PUT", snap);
+            }
+
+            tuneOnlinePollInterval(900);
+            startOnlinePushLoop();
+            openLobbyView();
+          } catch (err) {
+            titleError.textContent = "Firebase 연결 실패! CONFIG.firebaseDbUrl과 보안 규칙을 확인해 주세요.";
+            activeSession = false;
+          } finally {
+            restoreBtn();
+          }
+          return;
+        }
+
+        // 로컬 모드 (BroadcastChannel + AI 대전)
+        activeSession = true;
+        let receivedHostMeta = false;
+
+        try {
+          bc = new BroadcastChannel(`yangchiman_race_${roomCode}`);
+          bc.onmessage = (ev) => {
+            const msg = ev.data;
+            if (!msg || msg.roomCode !== roomCode || msg.senderId === myId) return;
+
+            if (msg.type === "player") {
+              if (isHost && msg.player && !msg.player.isAi) {
+                const humansNow = [...players.values()].filter((p) => !p.isAi && p.id !== msg.player.id).length;
+                if (humansNow >= maxPlayers) {
+                  sendBc({ type: "rejected", targetId: msg.player.id, reason: `방이 꽉 찼어요! (최대 ${maxPlayers}명)` });
+                  return;
+                }
+              }
+              upsertPlayer(msg.player, false);
+              trimExcessAiForHost();
+            } else if (msg.type === "aiBatch" && Array.isArray(msg.players) && !isHost) {
+              for (const ai of msg.players) upsertPlayer(ai, false);
+            } else if (msg.type === "meta") {
+              if (entryMode === "join" && screen === "title" && !receivedHostMeta) {
+                receivedHostMeta = true;
+                if (joinWaitTimer) { clearTimeout(joinWaitTimer); joinWaitTimer = null; }
+                const m = msg.meta;
+                if (m.status === "racing" || m.status === "countdown") {
+                  titleError.textContent = "이미 레이스가 시작된 방이에요! 끝나면 다시 입장해 주세요.";
+                  stopNetworking(false);
+                  restoreBtn();
+                  return;
+                }
+                roomHostId = m.hostId;
+                isHost = false;
+                gameMode = normalizeGameMode(m.gameMode);
+                raceDist = normalizeDist(m.raceDist);
+                maxPlayers = normalizeMaxPlayers(m.maxPlayers);
+                roundNum = Number(m.round) || 0;
+                upsertPlayer(getMySnapshot(), false);
+                sendBc({ type: "player", player: getMySnapshot() });
+                startOnlinePushLoop();
+                restoreBtn();
+                openLobbyView();
+                return;
+              }
+              applyRoomMeta(msg.meta);
+            } else if (msg.type === "rejected" && msg.targetId === myId) {
+              titleError.textContent = msg.reason || "방 입장이 거절되었어요.";
+              stopNetworking(false);
+              restoreBtn();
+              return;
+            } else if (msg.type === "leave") {
+              players.delete(msg.id);
+              pruneStaleAndElectHost(Date.now());
+            } else if (msg.type === "hello") {
+              if (isHost) {
+                broadcastMeta(screen === "lobby" ? "lobby" : screen === "results" ? "results" : "racing");
+              }
+              sendBc({ type: "player", player: getMySnapshot() });
+            }
+            if (screen === "lobby") renderLobbyUI();
+            if (screen === "results") renderResultUI();
+          };
+        } catch (_) {}
+
+        if (entryMode === "create") {
+          roomHostId = myId;
+          isHost = true;
+          gameMode = draftGameMode;
+          raceDist = draftDist;
+          maxPlayers = draftMaxPlayers;
+          upsertPlayer(getMySnapshot(), false);
+          broadcastMeta("lobby");
+          startOnlinePushLoop();
+          restoreBtn();
+          openLobbyView();
+        } else {
+          sendBc({ type: "hello" });
+          joinWaitTimer = setTimeout(() => {
+            if (!receivedHostMeta && activeSession && mySeq === sessionSeq) {
+              titleError.textContent = `'${roomCode}' 방을 찾지 못했어요. 로컬 모드에서는 같은 브라우저 다른 탭에 열린 방만 입장할 수 있어요!`;
+              stopNetworking(false);
+              restoreBtn();
+            }
+          }, 900);
+        }
+      }
+
+      function addAiRival() {
+        if (!isHost || players.size >= maxPlayers) return;
+        const usedColors = new Set([...players.values()].map((p) => p.colorId));
+        const usedNames = new Set([...players.values()].map((p) => p.name));
+        const availPal = PALETTES.find((p) => !usedColors.has(p.id)) || PALETTES[players.size % PALETTES.length];
+        const aiName = AI_NAMES.find((n) => !usedNames.has(n)) || `라이벌${players.size}`;
+        const aiId = randomId("ai");
+        const aiObj = {
+          id: aiId, name: aiName, colorId: availPal.id, isAi: true,
+          progress: 0, yNorm: clamp(0.14 + ((players.size * 0.17) % 0.72), 0.1, 0.9),
+          vyNorm: 0, boost: 0, combo: 0, finished: false, finishTime: 0,
+          joinedAt: Date.now() + players.size, lastSeen: Date.now(),
+        };
+        upsertPlayer(aiObj, true);
+        aiMeta.set(aiId, {
+          targetY: aiObj.yNorm,
+          retimer: 0.4,
+          skill: 0.88 + Math.random() * 0.28,
+          reactDist: 28 + Math.random() * 18,
+          boostRemain: 0,
+          speed: 0,
+          tapTimer: 0.12,
+          baseCps: 4.5 + Math.random() * 4.4,
+        });
+        if (IS_ONLINE) fbFetch(`/players/${aiId}`, "PUT", aiObj).catch(() => {});
+        else sendBc({ type: "player", player: aiObj });
+        renderLobbyUI();
+      }
+
+      function fillAiRivals() {
+        if (!isHost) return;
+        while (players.size < maxPlayers) addAiRival();
+      }
+
+      function clearAiRivals() {
+        if (!isHost) return;
+        for (const [pid, p] of [...players.entries()]) {
+          if (!p.isAi) continue;
+          players.delete(pid);
+          aiMeta.delete(pid);
+          aiCourses.delete(pid);
+          if (IS_ONLINE) fbFetch(`/players/${pid}`, "DELETE").catch(() => {});
+          else sendBc({ type: "leave", id: pid });
+        }
+        renderLobbyUI();
+      }
+
+      // ==========================================================
+      // 7. 화면 전환 & UI 렌더
+      // ==========================================================
+      function showOnlyScreen(target) {
+        titleScreen.classList.toggle("hidden", target !== "title");
+        lobbyScreen.classList.toggle("hidden", target !== "lobby");
+        resultScreen.classList.toggle("hidden", target !== "results");
+        hud.classList.toggle("hidden", !(target === "countdown" || target === "racing"));
+        countdownOverlay.classList.toggle("hidden", target !== "countdown");
+
+        const showJoystick = target === "racing" && gameMode === "classic";
+        const showMash = target === "racing" && gameMode === "mash";
+        joystick.classList.toggle("hidden", !showJoystick);
+        joyHint.classList.toggle("hidden", !showJoystick);
+        mashPanel.classList.toggle("hidden", !showMash);
+      }
+
+      function clearMinimapDots() {
+        for (const el of dotEls.values()) el.remove();
+        dotEls.clear();
+      }
+
+      function openLobbyView() {
+        resetJoystick();
+        keys.clear();
+        screen = "lobby";
+        stopAudio(gameAudio);
+        tryPlayTitleBgm();
+        showOnlyScreen("lobby");
+        tuneOnlinePollInterval(900);
+        renderLobbyUI();
+      }
+
+      function renderLobbyUI() {
+        lobbyCodeVal.textContent = roomCode;
+        lobbyModeBadge.textContent = IS_ONLINE ? "🌐 실시간 온라인 대기실" : "🧪 로컬 대기실 (같은 탭·AI 대전)";
+        lobbyModeBadge.className = `mode-badge ${IS_ONLINE ? "mode-online" : "mode-local"}`;
+        localTipBox.classList.toggle("hidden", IS_ONLINE);
+
+        lobbyModeRow.querySelectorAll(".seg-btn").forEach((b) => {
+          const m = b.getAttribute("data-mode");
+          b.classList.remove("active", "active-mash");
+          if (m === gameMode) b.classList.add(m === "mash" ? "active-mash" : "active");
+          b.disabled = !isHost;
+        });
+
+        const humanCount = [...players.values()].filter((p) => !p.isAi).length;
+        lobbyDistVal.textContent = `${raceDist}m`;
+        lobbyMaxVal.textContent = `${maxPlayers}명`;
+        lobbyCount.textContent = String(players.size);
+        lobbyMaxCap.textContent = String(maxPlayers);
+
+        lobbyDistMinus.disabled = !isHost || raceDist <= MIN_DIST;
+        lobbyDistPlus.disabled = !isHost || raceDist >= MAX_DIST;
+        lobbyMaxMinus.disabled = !isHost || maxPlayers <= Math.max(MIN_PLAYERS, humanCount);
+        lobbyMaxPlus.disabled = !isHost || maxPlayers >= MAX_PLAYERS_CAP;
+        lobbyHostHint.textContent = isHost
+          ? (gameMode === "classic" ? "클래식: 플레이어마다 부스터 위치가 조금씩 다름" : "연타 모드: PC →/D 키 · 모바일 양손 연타")
+          : "방장만 방 설정을 변경할 수 있어요";
+
+        aiControls.classList.toggle("hidden", !isHost);
+        startRaceBtn.classList.toggle("hidden", !isHost);
+        waitingGuestMsg.classList.toggle("hidden", isHost);
+
+        const list = [...players.values()].sort((a, b) => a.joinedAt - b.joinedAt);
+        lobbyPlayerList.innerHTML = "";
+        for (const p of list) {
+          const pal = getPalette(p.colorId);
+          const row = document.createElement("div");
+          row.className = `player-item ${p.id === myId ? "is-me" : ""}`;
+
+          const left = document.createElement("div");
+          left.className = "player-left";
+          const dot = document.createElement("div");
+          dot.className = "player-dot";
+          dot.style.background = pal.badge;
+          const nm = document.createElement("span");
+          nm.className = "player-name";
+          nm.textContent = `${p.name} (${pal.name})`;
+          left.appendChild(dot); left.appendChild(nm);
+
+          const tags = document.createElement("div");
+          tags.style.display = "flex"; tags.style.gap = "4px";
+          if (p.id === roomHostId) {
+            const t = document.createElement("span");
+            t.className = "tag tag-host"; t.textContent = "👑 방장";
+            tags.appendChild(t);
+          }
+          if (p.isAi) {
+            const t = document.createElement("span");
+            t.className = "tag tag-ai"; t.textContent = "AI";
+            tags.appendChild(t);
+          }
+          if (p.id === myId) {
+            const t = document.createElement("span");
+            t.className = "tag"; t.textContent = "나";
+            tags.appendChild(t);
+          }
+          row.appendChild(left); row.appendChild(tags);
+          lobbyPlayerList.appendChild(row);
+        }
+      }
+
+      function hostStartRace() {
+        if (!isHost) return;
+        roundNum += 1;
+        currentSeed = Math.floor(Math.random() * 2147483000) + 1;
+        startedRoundKey = `${roomCode}_${roundNum}_${currentSeed}`;
+        broadcastMeta("countdown");
+        beginRaceCountdown(currentSeed, raceDist, gameMode);
+      }
+
+      function beginRaceCountdown(seed, dist, mode) {
+        gameMode = normalizeGameMode(mode);
+        raceDist = dist;
+        aiCourses.clear();
+        if (gameMode === "classic") {
+          const base = buildBaseCourse(seed, dist);
+          items = buildPlayerCourse(base, seed, dist, myId);
+          for (const p of players.values()) {
+            if (p.isAi) aiCourses.set(p.id, buildPlayerCourse(base, seed, dist, p.id));
+          }
+        } else {
+          items = [];
+        }
+
+        clearMinimapDots();
+        particles = [];
+        popups = [];
+        raceTime = 0;
+        mashTimestamps = [];
+        lastMashAcceptedAt = 0;
+        mashPulseTimer = 0;
+        mashBtn.classList.remove("pressed");
+
+        const sorted = [...players.values()].sort((a, b) => a.joinedAt - b.joinedAt);
+        const myIdx = Math.max(0, sorted.findIndex((p) => p.id === myId));
+        const lanePos = sorted.length <= 1 ? 0.5 : lerp(0.1, 0.9, myIdx / (sorted.length - 1));
+
+        mePhys.progress = 0;
+        mePhys.yNorm = lanePos;
+        mePhys.vyNorm = 0;
+        mePhys.boostTimer = 0;
+        mePhys.boostBonus = 0;
+        mePhys.boostIsSuper = false;
+        mePhys.combo = 0;
+        mePhys.maxCombo = 0;
+        mePhys.finished = false;
+        mePhys.finishTime = 0;
+        mePhys.speed = gameMode === "mash" ? 0 : 32;
+        mePhys.maxSpeed = mePhys.speed;
+        mePhys.mashTotal = 0;
+        mePhys.mashMaxCps = 0;
+
+        sorted.forEach((p, idx) => {
+          const ly = sorted.length <= 1 ? 0.5 : lerp(0.1, 0.9, idx / (sorted.length - 1));
+          p.displayProgress = 0; p.targetProgress = 0;
+          p.displayYNorm = ly; p.targetYNorm = ly;
+          p.vyNorm = 0; p.boost = 0; p.combo = 0;
+          p.finished = false; p.finishTime = 0;
+          if (p.isAi) {
+            const m = aiMeta.get(p.id) || {
+              targetY: ly, retimer: 0.25, skill: 0.95, reactDist: 34,
+              baseCps: 4.5 + Math.random() * 4.4,
+            };
+            m.targetY = ly; m.retimer = 0.25; m.boostRemain = 0;
+            m.speed = 0; m.tapTimer = 0.08 + Math.random() * 0.14;
+            aiMeta.set(p.id, m);
+          }
+        });
+
+        screen = "countdown";
+        countdownRemain = 3.2;
+        lastCdDigit = -1;
+        countdownNum.style.color = "#ffffff";
+        hudRoom.textContent = `방 ${roomCode}`;
+        stopAudio(titleAudio);
+        stopAudio(finishAudio);
+        resetJoystick();
+        keys.clear();
+        showOnlyScreen("countdown");
+        tuneOnlinePollInterval(200);
+        pushMyStateNow();
+      }
+
+      function renderResultUI() {
+        const list = [...players.values()].sort((a, b) => {
+          if (a.finished && b.finished) return a.finishTime - b.finishTime;
+          if (a.finished) return -1;
+          if (b.finished) return 1;
+          return b.displayProgress - a.displayProgress;
+        });
+
+        const rankNum = Math.max(1, list.findIndex((p) => p.id === myId) + 1);
+        resultTitle.textContent = rankNum === 1 ? "🏆 1등 완주!" : `${rankNum === 2 ? "🥈" : rankNum === 3 ? "🥉" : "🎉"} ${rankNum}등 완주!`;
+        resultMetaText.textContent = `방코드 ${roomCode} · ${raceDist}m · ${modeLabel(gameMode)}`;
+
+        if (gameMode === "mash") {
+          resultMyStat.textContent = `내 기록: 총 ${mePhys.mashTotal}연타 · 최고 ${mePhys.mashMaxCps.toFixed(1)}회/초 · 최고속 ${Math.round(mePhys.maxSpeed)} m/s`;
+          resultMyStat.classList.remove("hidden");
+        } else {
+          resultMyStat.textContent = `내 최고 부스터 콤보: x${Math.max(1, mePhys.maxCombo)} · 최고속 ${Math.round(mePhys.maxSpeed)} m/s`;
+          resultMyStat.classList.remove("hidden");
+        }
+
+        resultList.innerHTML = "";
+        list.forEach((p, idx) => {
+          const pal = getPalette(p.colorId);
+          const row = document.createElement("div");
+          row.className = `result-row ${idx === 0 && p.finished ? "rank-1" : ""} ${p.id === myId ? "is-me" : ""}`;
+
+          const left = document.createElement("div");
+          left.className = "player-left";
+          const rk = document.createElement("span");
+          rk.className = "result-rank";
+          rk.textContent = idx === 0 ? "🥇 1위" : idx === 1 ? "🥈 2위" : idx === 2 ? "🥉 3위" : `${idx + 1}위`;
+
+          const dot = document.createElement("div");
+          dot.className = "player-dot";
+          dot.style.background = pal.badge;
+
+          const nm = document.createElement("span");
+          nm.className = "player-name";
+          nm.textContent = `${p.name}${p.id === myId ? " (나)" : p.isAi ? " (AI)" : ""}`;
+
+          left.appendChild(rk); left.appendChild(dot); left.appendChild(nm);
+
+          const tm = document.createElement("span");
+          tm.className = "result-time";
+          tm.textContent = p.finished ? `${p.finishTime.toFixed(2)}초` : `주행 중 ${Math.floor(p.displayProgress)}m`;
+
+          row.appendChild(left); row.appendChild(tm);
+          resultList.appendChild(row);
+        });
+
+        rematchBtn.classList.toggle("hidden", !isHost);
+        toLobbyFromResultBtn.classList.toggle("hidden", !isHost);
+        guestResultHint.classList.toggle("hidden", isHost);
+      }
+
+      function exitRoomToTitle() {
+        stopNetworking(true);
+        players.clear();
+        aiMeta.clear();
+        aiCourses.clear();
+        clearMinimapDots();
+        resetJoystick();
+        keys.clear();
+        stopAudio(gameAudio);
+        stopAudio(finishAudio);
+        screen = "title";
+        showOnlyScreen("title");
+        tryPlayTitleBgm();
+      }
+
+      // ==========================================================
+      // 8. 타이틀 UI 세팅 & 이벤트 연결
+      // ==========================================================
+      modeBadge.textContent = IS_ONLINE ? "🌐 실시간 온라인 모드 연결됨" : "🧪 로컬 모드 (같은 탭 연동 · AI 대전)";
+      modeBadge.className = `mode-badge ${IS_ONLINE ? "mode-online" : "mode-local"}`;
+      nameInput.value = myName;
+
+      function syncDraftModeUI() {
+        createModeRow.querySelectorAll(".seg-btn").forEach((b) => {
+          const m = b.getAttribute("data-mode");
+          b.classList.remove("active", "active-mash");
+          if (m === draftGameMode) b.classList.add(m === "mash" ? "active-mash" : "active");
+        });
+        createModeHint.textContent = draftGameMode === "classic"
+          ? "위/아래로 부스터와 링을 먹으며 달립니다. (플레이어마다 부스터 위치가 조금씩 다르게 배치됨)"
+          : "각자 트랙 레인에서 오른쪽 화살표(→) 또는 D 키(모바일은 버튼)를 연타해 가속합니다!";
+      }
+
+      function syncDraftDistUI() {
+        createDistBadge.textContent = String(draftDist);
+        createDistInput.value = String(draftDist);
+        createDistPresets.querySelectorAll(".seg-btn").forEach((b) => {
+          b.classList.toggle("active", Number(b.getAttribute("data-dist")) === draftDist);
+        });
+      }
+
+      function syncDraftMaxUI() {
+        createMaxBadge.textContent = String(draftMaxPlayers);
+        createMaxStepperVal.textContent = `${draftMaxPlayers}명`;
+        createMaxMinus.disabled = draftMaxPlayers <= MIN_PLAYERS;
+        createMaxPlus.disabled = draftMaxPlayers >= MAX_PLAYERS_CAP;
+        createMaxPresets.querySelectorAll(".seg-btn").forEach((b) => {
+          b.classList.toggle("active", Number(b.getAttribute("data-max")) === draftMaxPlayers);
+        });
+      }
+
+      function setEntryMode(mode) {
+        entryMode = mode === "join" ? "join" : "create";
+        titleError.textContent = "";
+        tabCreateBtn.classList.toggle("active", entryMode === "create");
+        tabJoinBtn.classList.toggle("active", entryMode === "join");
+        createOptionsBox.classList.toggle("hidden", entryMode !== "create");
+        randomCodeBtn.classList.toggle("hidden", entryMode !== "create");
+        roomCodeLabel.textContent = entryMode === "create"
+          ? "방코드 (비우면 자동 생성)"
+          : "친구가 알려준 방코드 입력";
+        joinRoomBtn.textContent = entryMode === "create" ? "🛠️ 방 만들기" : "🚪 방 입장하기";
+      }
+
+      tabCreateBtn.addEventListener("click", () => setEntryMode("create"));
+      tabJoinBtn.addEventListener("click", () => setEntryMode("join"));
+
+      createModeRow.querySelectorAll(".seg-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          draftGameMode = normalizeGameMode(b.getAttribute("data-mode"));
+          syncDraftModeUI();
+        });
+      });
+
+      createDistPresets.querySelectorAll(".seg-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          draftDist = normalizeDist(b.getAttribute("data-dist"));
+          syncDraftDistUI();
+        });
+      });
+      createDistInput.addEventListener("input", () => {
+        const val = parseInt(createDistInput.value, 10);
+        if (!Number.isNaN(val)) {
+          createDistBadge.textContent = String(clamp(val, MIN_DIST, MAX_DIST));
+          createDistPresets.querySelectorAll(".seg-btn").forEach((b) => {
+            b.classList.toggle("active", Number(b.getAttribute("data-dist")) === val);
+          });
+        }
+      });
+      createDistInput.addEventListener("change", () => {
+        draftDist = normalizeDist(createDistInput.value);
+        syncDraftDistUI();
+      });
+
+      createMaxPresets.querySelectorAll(".seg-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          draftMaxPlayers = normalizeMaxPlayers(b.getAttribute("data-max"));
+          syncDraftMaxUI();
+        });
+      });
+      createMaxMinus.addEventListener("click", () => {
+        draftMaxPlayers = normalizeMaxPlayers(draftMaxPlayers - 1);
+        syncDraftMaxUI();
+      });
+      createMaxPlus.addEventListener("click", () => {
+        draftMaxPlayers = normalizeMaxPlayers(draftMaxPlayers + 1);
+        syncDraftMaxUI();
+      });
+
+      function renderColorGrid() {
+        colorGrid.innerHTML = "";
+        for (const p of PALETTES) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `color-chip ${p.id === myColorId ? "selected" : ""}`;
+          const sw = document.createElement("span");
+          sw.className = "color-swatch";
+          sw.style.background = `linear-gradient(135deg, ${p.handle} 0%, ${p.cape1} 100%)`;
+          const lb = document.createElement("span");
+          lb.textContent = p.name.split(" ")[0];
+          btn.appendChild(sw); btn.appendChild(lb);
+          btn.addEventListener("click", () => {
+            myColorId = p.id;
+            writeStore(STORAGE_COLOR_KEY, myColorId);
+            selectedColorName.textContent = p.name;
+            updatePreviewBadge();
+            renderColorGrid();
+          });
+          colorGrid.appendChild(btn);
+        }
+      }
+
+      function updatePreviewBadge() {
+        const pal = getPalette(myColorId);
+        previewNamePill.textContent = sanitizeName(nameInput.value) || "양치맨";
+        previewNamePill.style.background = pal.badge;
+      }
+
+      nameInput.addEventListener("input", updatePreviewBadge);
+      roomInput.addEventListener("input", () => { roomInput.value = sanitizeCode(roomInput.value); });
+      randomCodeBtn.addEventListener("click", () => { roomInput.value = randomRoomCode(); });
+      joinRoomBtn.addEventListener("click", enterRoomAction);
+      muteBtnTitle.addEventListener("click", toggleMute);
+      muteBtnHud.addEventListener("click", toggleMute);
+      unlockBgmBtn.addEventListener("click", (e) => { e.stopPropagation(); tryPlayTitleBgm(); });
+
+      function copyTextSafe(txt, btnEl, okText, origText) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(() => {
+            btnEl.textContent = okText;
+            setTimeout(() => { btnEl.textContent = origText; }, 1400);
+          }).catch(() => {
+            btnEl.textContent = txt.length <= 12 ? txt : "복사 실패";
+            setTimeout(() => { btnEl.textContent = origText; }, 1400);
+          });
+        } else {
+          btnEl.textContent = txt.length <= 12 ? txt : okText;
+          setTimeout(() => { btnEl.textContent = origText; }, 1400);
+        }
+      }
+
+      copyInviteBtn.addEventListener("click", () => {
+        const isHttp = location.protocol === "http:" || location.protocol === "https:";
+        const link = isHttp
+          ? `${location.origin}${location.pathname}?room=${encodeURIComponent(roomCode)}`
+          : roomCode;
+        copyTextSafe(link, copyInviteBtn, "✓ 링크 복사됨!", "🔗 초대 링크 복사");
+      });
+      copyCodeBtn.addEventListener("click", () => {
+        copyTextSafe(roomCode, copyCodeBtn, "✓ 복사됨!", "📋 코드만 복사");
+      });
+
+      // 대기실 방장 실시간 설정 변경
+      lobbyModeRow.querySelectorAll(".seg-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          if (!isHost) return;
+          gameMode = normalizeGameMode(b.getAttribute("data-mode"));
+          broadcastMeta("lobby");
+          renderLobbyUI();
+        });
+      });
+      lobbyDistMinus.addEventListener("click", () => {
+        if (!isHost) return;
+        raceDist = normalizeDist(raceDist - 200);
+        broadcastMeta("lobby");
+        renderLobbyUI();
+      });
+      lobbyDistPlus.addEventListener("click", () => {
+        if (!isHost) return;
+        raceDist = normalizeDist(raceDist + 200);
+        broadcastMeta("lobby");
+        renderLobbyUI();
+      });
+      lobbyMaxMinus.addEventListener("click", () => {
+        if (!isHost) return;
+        const humanCount = [...players.values()].filter((p) => !p.isAi).length;
+        maxPlayers = clamp(maxPlayers - 1, Math.max(MIN_PLAYERS, humanCount), MAX_PLAYERS_CAP);
+        trimExcessAiForHost();
+        broadcastMeta("lobby");
+        renderLobbyUI();
+      });
+      lobbyMaxPlus.addEventListener("click", () => {
+        if (!isHost) return;
+        maxPlayers = normalizeMaxPlayers(maxPlayers + 1);
+        broadcastMeta("lobby");
+        renderLobbyUI();
+      });
+
+      document.getElementById("addAiBtn").addEventListener("click", addAiRival);
+      document.getElementById("fillAiBtn").addEventListener("click", fillAiRivals);
+      document.getElementById("clearAiBtn").addEventListener("click", clearAiRivals);
+      startRaceBtn.addEventListener("click", hostStartRace);
+      document.getElementById("leaveLobbyBtn").addEventListener("click", exitRoomToTitle);
+      document.getElementById("leaveRaceBtn").addEventListener("click", exitRoomToTitle);
+      rematchBtn.addEventListener("click", hostStartRace);
+      toLobbyFromResultBtn.addEventListener("click", () => {
+        if (!isHost) return;
+        broadcastMeta("lobby");
+        openLobbyView();
+      });
+      document.getElementById("leaveFromResultBtn").addEventListener("click", exitRoomToTitle);
+
+      window.addEventListener("pagehide", () => stopNetworking(true));
+      window.addEventListener("beforeunload", () => stopNetworking(true));
+
+      const invitedRoom = sanitizeCode(new URLSearchParams(window.location.search).get("room"));
+      if (invitedRoom.length >= 3) {
+        roomInput.value = invitedRoom;
+        setEntryMode("join");
+        inviteNotice.textContent = `방코드 '${invitedRoom}' 초대 링크로 열렸어요! 이름과 색을 고르고 입장하세요.`;
+        inviteNotice.classList.remove("hidden");
+      } else {
+        roomInput.value = randomRoomCode();
+        setEntryMode("create");
+      }
+
+      // ==========================================================
+      // 9. 입력 처리 (클래식 조이스틱 / 연타 모드 →·D 키 & 양손 터치 버튼)
+      // ==========================================================
+      const keys = new Set();
+      let joyY = 0;
+      let activeTouchId = null;
+      let mouseDragging = false;
+      let lastTouchTime = 0;
+      let lastMashTouchTime = 0;
+
+      function applyMashImpulse(currentSpeed) {
+        return Math.max(4.5, 16.0 - currentSpeed * 0.1);
+      }
+
+      function registerMashTap() {
+        if (screen !== "racing" || gameMode !== "mash" || mePhys.finished) return;
+        const nowMs = performance.now();
+        // 미세 고스트 터치 방지 (약 25회/초까지 자연스럽게 허용)
+        if (nowMs - lastMashAcceptedAt < 40) return;
+        lastMashAcceptedAt = nowMs;
+
+        mePhys.mashTotal += 1;
+        mashTimestamps.push(nowMs);
+        while (mashTimestamps.length > 0 && nowMs - mashTimestamps[0] > 1000) {
+          mashTimestamps.shift();
+        }
+        const cps = mashTimestamps.length;
+        if (cps > mePhys.mashMaxCps) mePhys.mashMaxCps = cps;
+
+        const gain = applyMashImpulse(mePhys.speed);
+        mePhys.speed = Math.min(MAX_MASH_SPEED, mePhys.speed + gain);
+        if (mePhys.speed > mePhys.maxSpeed) mePhys.maxSpeed = mePhys.speed;
+
+        mashPulseTimer = 0.085;
+        mashBtn.classList.add("pressed");
+        ensureAudioCtx();
+        const pitch = 280 + clamp(mePhys.speed * 5.2, 0, 480);
+        playTone(pitch, 0.055, "triangle", 0.08, pitch + 90);
+
+        const m = getTrackMetrics();
+        const sy = m.top + mePhys.yNorm * m.height;
+        const pal = getPalette(myColorId);
+        addBurst(m.playerScreenX - 24, sy + 6, mePhys.speed >= 62 ? "#fde047" : pal.trail, 3);
+      }
+
+      mashBtn.addEventListener("touchstart", (e) => {
+        if (screen !== "racing" || gameMode !== "mash") return;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        lastMashTouchTime = Date.now();
+        // 멀티터치 양손 번갈아 탭 전부 인식!
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          registerMashTap();
+        }
+      }, { passive: false });
+
+      mashBtn.addEventListener("mousedown", (e) => {
+        if (Date.now() - lastMashTouchTime < 700) return;
+        if (screen !== "racing" || gameMode !== "mash") return;
+        e.preventDefault();
+        registerMashTap();
+      });
+
+      function updateJoyFromClientY(clientY) {
+        const rect = joystick.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        const knobSize = joyKnob.getBoundingClientRect().height || 58;
+        const centerY = rect.top + rect.height / 2;
+        const maxDist = Math.max(18, (rect.height - knobSize) / 2);
+        const dy = clamp(clientY - centerY, -maxDist, maxDist);
+        joyKnob.style.top = `${rect.height / 2 + dy}px`;
+        const norm = dy / maxDist;
+        joyY = Math.abs(norm) < 0.05 ? 0 : norm;
+      }
+
+      function resetJoystick() {
+        activeTouchId = null; mouseDragging = false; joyY = 0;
+        joystick.classList.remove("dragging");
+        joyKnob.style.top = "50%";
+      }
+
+      joystick.addEventListener("touchstart", (e) => {
+        if (screen !== "racing" || gameMode !== "classic") return;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        lastTouchTime = Date.now();
+        if (activeTouchId !== null) return;
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+        activeTouchId = touch.identifier;
+        joystick.classList.add("dragging");
+        updateJoyFromClientY(touch.clientY);
+      }, { passive: false });
+
+      window.addEventListener("touchmove", (e) => {
+        if (activeTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === activeTouchId) {
+            if (e.cancelable) e.preventDefault();
+            lastTouchTime = Date.now();
+            updateJoyFromClientY(t.clientY);
+            return;
+          }
+        }
+      }, { passive: false });
+
+      function endTouch(e) {
+        if (activeTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === activeTouchId) {
+            lastTouchTime = Date.now();
+            resetJoystick();
+            return;
+          }
+        }
+      }
+      window.addEventListener("touchend", endTouch, { passive: true });
+      window.addEventListener("touchcancel", endTouch, { passive: true });
+
+      canvas.addEventListener("touchmove", (e) => {
+        if (screen === "racing" && e.cancelable) e.preventDefault();
+      }, { passive: false });
+
+      joystick.addEventListener("mousedown", (e) => {
+        if (Date.now() - lastTouchTime < 700 || screen !== "racing" || gameMode !== "classic") return;
+        e.preventDefault(); e.stopPropagation();
+        mouseDragging = true;
+        joystick.classList.add("dragging");
+        updateJoyFromClientY(e.clientY);
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!mouseDragging) return;
+        e.preventDefault();
+        updateJoyFromClientY(e.clientY);
+      });
+      window.addEventListener("mouseup", () => { if (mouseDragging) resetJoystick(); });
+
+      window.addEventListener("keydown", (e) => {
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+        keys.add(e.code);
+
+        // 연타 모드: → 방향키 또는 D 키를 뗄 때마다 다시 눌러야 가속 (꾹 누르기 자동 반복 e.repeat 무시)
+        if (screen === "racing" && gameMode === "mash" && !e.repeat) {
+          if (e.code === "ArrowRight" || e.code === "KeyD") {
+            registerMashTap();
+          }
+        }
+      });
+      window.addEventListener("keyup", (e) => keys.delete(e.code));
+      window.addEventListener("blur", () => { keys.clear(); resetJoystick(); });
+
+      // ==========================================================
+      // 10. 그리기 함수 (색상 커스텀 슈퍼맨 양치맨!)
+      // ==========================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + rr, y);
+        c.arcTo(x + w, y, x + w, y + h, rr);
+        c.arcTo(x + w, y + h, x, y + h, rr);
+        c.arcTo(x, y + h, x, y, rr);
+        c.arcTo(x, y, x + w, y, rr);
+        c.closePath();
+      }
+
+      function drawSupermanYangchiman(c, x, y, size, timeSec, boostState, pal) {
+        const boosting = boostState > 0;
+        const isSuper = boostState === 2;
+
+        c.save();
+        c.translate(x, y + size * 0.04);
+        c.scale(size / 72, size / 72);
+
+        const wave = Math.sin(timeSec * (boosting ? 24 : 15)) * (boosting ? 5.8 : 4.0);
+
+        const capeGrad = c.createLinearGradient(-4, -10, -54, 4);
+        capeGrad.addColorStop(0, pal.cape1);
+        capeGrad.addColorStop(0.6, pal.cape2);
+        capeGrad.addColorStop(1, pal.cape3);
+        c.fillStyle = capeGrad;
+        c.strokeStyle = pal.capeLine;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-2, -6);
+        c.quadraticCurveTo(-24, -20 + wave * 0.65, -52, -13 + wave);
+        c.quadraticCurveTo(-46, -4 + wave * 0.8, -50, 2 + wave * 0.9);
+        c.quadraticCurveTo(-28, 3 + wave * 0.4, -2, 6);
+        c.closePath();
+        c.fill(); c.stroke();
+
+        c.strokeStyle = "rgba(255,255,255,0.34)";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(-8, -4);
+        c.quadraticCurveTo(-26, -12 + wave * 0.55, -45, -8 + wave * 0.85);
+        c.stroke();
+
+        if (boosting) {
+          c.save();
+          c.strokeStyle = isSuper ? "rgba(253,224,71,0.9)" : "rgba(186,230,253,0.9)";
+          c.lineWidth = 2.6;
+          c.lineCap = "round";
+          c.beginPath();
+          c.moveTo(-48, 12); c.lineTo(-70 - Math.sin(timeSec * 30) * 6, 12);
+          c.moveTo(-44, 22); c.lineTo(-64 - Math.cos(timeSec * 28) * 5, 22);
+          c.stroke();
+          c.restore();
+        }
+
+        function drawLeg(ox, oy, rot, pantCol) {
+          c.save();
+          c.translate(ox, oy); c.rotate(rot);
+          c.fillStyle = pantCol; c.strokeStyle = pal.overallsLine; c.lineWidth = 1.9;
+          roundRectPath(c, -22, -4.5, 22, 9.5, 4); c.fill(); c.stroke();
+          c.fillStyle = pal.boot; c.strokeStyle = pal.capeLine;
+          roundRectPath(c, -33, -5.5, 13, 11.5, 3); c.fill(); c.stroke();
+          c.fillStyle = pal.bootHi;
+          roundRectPath(c, -23, -5.8, 3.8, 12, 1.5); c.fill();
+          c.fillStyle = pal.bootDark;
+          roundRectPath(c, -37, -6, 7.5, 14.5, 3.5); c.fill(); c.stroke();
+          c.fillStyle = "#1f2937";
+          roundRectPath(c, -38.5, -6, 3, 14.5, 1.5); c.fill();
+          c.restore();
+        }
+
+        drawLeg(-14, 7, -0.34, pal.overallsDark);
+        drawLeg(-11, 13, -0.22, pal.overalls);
+
+        c.save();
+        c.translate(-6, 5); c.rotate(0.42);
+        c.fillStyle = "#f0e5cc"; c.strokeStyle = "#563b26"; c.lineWidth = 1.8;
+        roundRectPath(c, -16, -4, 15, 8.5, 4); c.fill(); c.stroke();
+        c.fillStyle = "#e2cfa8";
+        roundRectPath(c, -18, -4.5, 4.5, 9.5, 2); c.fill(); c.stroke();
+        c.fillStyle = "#f4cba6"; c.strokeStyle = "#69442a";
+        c.beginPath(); c.arc(-21, 0.5, 5, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.restore();
+
+        c.save();
+        c.translate(-4, 7); c.rotate(-0.22);
+        c.fillStyle = "#f0e5cc"; c.strokeStyle = "#563b26"; c.lineWidth = 1.9;
+        roundRectPath(c, -13, -8.5, 24, 16, 7); c.fill(); c.stroke();
+        c.fillStyle = pal.overalls; c.strokeStyle = pal.overallsLine;
+        roundRectPath(c, -15, -7.2, 18.5, 14.5, 4.5); c.fill(); c.stroke();
+        c.strokeStyle = "rgba(255,255,255,0.28)"; c.lineWidth = 1.2;
+        roundRectPath(c, -6.5, -2.5, 7, 7, 1.5); c.stroke();
+        c.fillStyle = pal.overallsDark;
+        c.fillRect(0.5, -7, 8, 3.6); c.strokeStyle = pal.overallsLine; c.strokeRect(0.5, -7, 8, 3.6);
+        c.fillStyle = "#facc15";
+        c.beginPath(); c.arc(2.5, -5.2, 1.8, 0, Math.PI * 2); c.fill();
+        c.restore();
+
+        c.save();
+        c.translate(5, 3); c.rotate(-0.2);
+        c.fillStyle = "#f0e5cc"; c.strokeStyle = "#563b26"; c.lineWidth = 1.9;
+        roundRectPath(c, -2, -5.2, 19, 10.5, 5); c.fill(); c.stroke();
+        c.fillStyle = "#e2cfa8";
+        roundRectPath(c, 13.5, -5.8, 5.2, 11.6, 2.2); c.fill(); c.stroke();
+        c.fillStyle = "#f5cca6"; c.strokeStyle = "#6c462b"; c.lineWidth = 1.8;
+        roundRectPath(c, 18, -3.8, 11, 7.6, 3.5); c.fill(); c.stroke();
+        roundRectPath(c, 26.5, -5.6, 11.5, 11, 4.5); c.fill(); c.stroke();
+        c.restore();
+
+        c.fillStyle = pal.cape1; c.strokeStyle = pal.capeLine; c.lineWidth = 1.8;
+        roundRectPath(c, -6, -4.5, 18, 8.2, 4); c.fill(); c.stroke();
+        c.fillStyle = pal.cape2;
+        c.beginPath(); c.arc(8, 0.5, 3.6, 0, Math.PI * 2); c.fill(); c.stroke();
+
+        c.save();
+        c.translate(1, -15); c.rotate(0.32); c.scale(0.84, 0.84);
+        c.fillStyle = pal.handle; c.strokeStyle = pal.bodyLine; c.lineWidth = 2.3;
+        roundRectPath(c, -19, -22, 34, 42, 10); c.fill(); c.stroke();
+        c.fillStyle = pal.handleHi;
+        roundRectPath(c, -15.5, -18, 5, 33, 2.5); c.fill();
+
+        c.fillStyle = "#faebc8"; c.strokeStyle = pal.bodyLine; c.lineWidth = 1.9;
+        roundRectPath(c, -10.5, -9, 25.5, 25.5, 7.5); c.fill(); c.stroke();
+
+        c.strokeStyle = "#4d2f20"; c.lineWidth = 1.6; c.lineCap = "round";
+        c.beginPath(); c.arc(-1.8, -1.5, 3.6, Math.PI * 1.15, Math.PI * 1.8); c.stroke();
+        c.beginPath(); c.arc(8.2, -1.5, 3.6, Math.PI * 1.2, Math.PI * 1.85); c.stroke();
+        c.fillStyle = "#2b1c15";
+        c.beginPath(); c.arc(-1.5, 1.5, 2.15, 0, Math.PI * 2); c.arc(8, 1.5, 2.15, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath(); c.arc(-2.1, 0.9, 0.85, 0, Math.PI * 2); c.arc(7.4, 0.9, 0.85, 0, Math.PI * 2); c.fill();
+
+        c.fillStyle = "rgba(235,120,108,0.52)";
+        c.beginPath(); c.ellipse(-4.8, 5.5, 3.2, 2, 0, 0, Math.PI * 2); c.ellipse(11.2, 5.5, 3.2, 2, 0, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = "#8a5c3f"; c.lineWidth = 1.4;
+        c.beginPath(); c.arc(3.6, 4.2, 2.1, 0.2, Math.PI - 0.2); c.stroke();
+        c.fillStyle = "#7a3328"; c.strokeStyle = "#4d271c"; c.lineWidth = 1.4;
+        c.beginPath(); c.arc(3.6, 7.6, 5.2, 0.08, Math.PI - 0.08); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = "#f28c8c";
+        c.beginPath(); c.ellipse(3.6, 10.7, 2.7, 1.4, 0, 0, Math.PI * 2); c.fill();
+
+        for (let row = 0; row < 3; row++) {
+          const ry = -21.5 + row * 4.7;
+          for (let col = 0; col < 5; col++) {
+            const rx = -13 + col * 5.6;
+            c.fillStyle = pal.bristles[(col + row) % pal.bristles.length];
+            c.strokeStyle = "#3f3f46"; c.lineWidth = 1.0;
+            roundRectPath(c, rx, ry, 5.1, 5.5, 2.2); c.fill(); c.stroke();
+            c.fillStyle = "rgba(255,255,255,0.55)";
+            c.fillRect(rx + 1.2, ry + 0.9, 2.5, 1.2);
+          }
+        }
+
+        const pasteGrad = c.createLinearGradient(-12, -36, 14, -20);
+        pasteGrad.addColorStop(0, pal.paste1);
+        pasteGrad.addColorStop(0.5, pal.paste2);
+        pasteGrad.addColorStop(1, pal.paste3);
+        c.fillStyle = pasteGrad; c.strokeStyle = pal.bodyLine; c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(-12, -21);
+        c.quadraticCurveTo(-15, -31, -1, -33.5);
+        c.quadraticCurveTo(9, -35.5, 12.5, -38.5);
+        c.quadraticCurveTo(14.5, -28, 12, -21);
+        c.closePath(); c.fill(); c.stroke();
+        c.strokeStyle = "rgba(255,255,255,0.88)"; c.lineWidth = 2.4; c.lineCap = "round";
+        c.beginPath(); c.moveTo(-7.5, -24.5); c.quadraticCurveTo(-2, -30.5, 8.5, -33); c.stroke();
+
+        c.restore();
+        c.restore();
+      }
+
+      function drawRacerCharacter(c, x, y, size, timeSec, p) {
+        const pal = getPalette(p.colorId);
+        if (p.boost > 0) {
+          c.save();
+          c.strokeStyle = p.boost === 2 ? "rgba(250,204,21,0.9)" : pal.trail;
+          c.lineWidth = 3.5;
+          c.beginPath();
+          c.ellipse(x, y, size * 0.66, size * 0.44, 0, 0, Math.PI * 2);
+          c.stroke();
+          c.restore();
+        }
+
+        if (customPlayerImg.ok && customPlayerImg.el) {
+          c.save();
+          const wave = Math.sin(timeSec * 16) * 5;
+          c.fillStyle = pal.cape1;
+          c.beginPath();
+          c.moveTo(x - size * 0.1, y - size * 0.15);
+          c.quadraticCurveTo(x - size * 0.55, y - size * 0.25 + wave, x - size * 0.78, y + wave);
+          c.lineTo(x - size * 0.1, y + size * 0.2);
+          c.closePath(); c.fill();
+          c.strokeStyle = pal.badge; c.lineWidth = 4;
+          c.beginPath(); c.arc(x, y, size * 0.48, 0, Math.PI * 2); c.stroke();
+          const iw = customPlayerImg.el.naturalWidth || 1;
+          const ih = customPlayerImg.el.naturalHeight || 1;
+          const r = Math.min((size * 0.9) / iw, (size * 0.9) / ih);
+          c.drawImage(customPlayerImg.el, x - (iw * r) / 2, y - (ih * r) / 2, iw * r, ih * r);
+          c.restore();
+        } else {
+          drawSupermanYangchiman(c, x, y, size, timeSec, p.boost, pal);
+        }
+
+        c.save();
+        const label = p.id === myId ? `★ ${p.name}` : p.name;
+        c.font = "900 11px 'Pretendard', 'Noto Sans KR', sans-serif";
+        const tw = c.measureText(label).width;
+        const pw = tw + 12;
+        const ph = 18;
+        const px = x - pw / 2;
+        const py = y - size * 0.68 - ph;
+        c.fillStyle = pal.badge;
+        c.strokeStyle = p.id === myId ? "#ffffff" : "rgba(15,23,42,0.28)";
+        c.lineWidth = p.id === myId ? 2.4 : 1.5;
+        roundRectPath(c, px, py, pw, ph, 9); c.fill(); c.stroke();
+        c.fillStyle = "#ffffff";
+        c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(label, x, py + ph / 2 + 0.5);
+        c.restore();
+      }
+
+      function drawItem(it, sx, sy) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (it.type === "ring") {
+          const pulse = 1 + Math.sin(elapsed * 7 + it.phase) * 0.08;
+          ctx.scale(pulse, pulse);
+          ctx.strokeStyle = "#0ea5e9"; ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.ellipse(0, 0, 15, 38, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = "#e0f2fe"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(0, 0, 15, 38, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.font = "900 13px 'Pretendard', sans-serif";
+          ctx.fillStyle = "#0369a1"; ctx.textAlign = "center";
+          ctx.fillText("≫", 0, 4);
+        } else {
+          const isSuper = it.type === "super";
+          const pulse = 1 + Math.sin(elapsed * 9 + it.phase) * 0.12;
+          ctx.scale(pulse, pulse);
+          ctx.fillStyle = isSuper ? "rgba(250,204,21,0.34)" : "rgba(56,189,248,0.3)";
+          ctx.strokeStyle = isSuper ? "#eab308" : "#0ea5e9";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = isSuper ? "#fef08a" : "#e0f2fe";
+          ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = isSuper ? "#ea580c" : "#0284c7";
+          ctx.beginPath();
+          ctx.moveTo(3, -12); ctx.lineTo(-8, 2); ctx.lineTo(-1, 2);
+          ctx.lineTo(-3, 12); ctx.lineTo(8, -2); ctx.lineTo(1, -2);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function addBurst(sx, sy, color, count) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 65 + Math.random() * 210;
+          particles.push({
+            x: sx, y: sy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            r: 3.5 + Math.random() * 5.5, life: 0.4 + Math.random() * 0.35, maxLife: 0.75, color,
+          });
+        }
+      }
+
+      function addPopup(sx, sy, text, color) {
+        popups.push({ x: sx, y: sy, vy: -64, text, color, life: 0.85, maxLife: 0.85 });
+      }
+
+      // ==========================================================
+      // 11. 미니맵 갱신
+      // ==========================================================
+      const dotEls = new Map();
+      function updateMinimapAndHud() {
+        const list = [...players.values()].sort((a, b) => {
+          if (a.finished && b.finished) return a.finishTime - b.finishTime;
+          if (a.finished) return -1;
+          if (b.finished) return 1;
+          return b.displayProgress - a.displayProgress;
+        });
+        const myRank = Math.max(1, list.findIndex((p) => p.id === myId) + 1);
+        hudRank.textContent = `${myRank}위 / ${list.length}명`;
+        hudDist.textContent = `${Math.min(raceDist, Math.floor(mePhys.progress))} / ${raceDist}m`;
+        hudTimer.textContent = `${(mePhys.finished ? mePhys.finishTime : raceTime).toFixed(1)}s`;
+        hudSpeed.textContent = `속도 ${Math.round(mePhys.speed)} m/s`;
+
+        if (gameMode === "mash") {
+          const nowMs = performance.now();
+          while (mashTimestamps.length > 0 && nowMs - mashTimestamps[0] > 1000) {
+            mashTimestamps.shift();
+          }
+          const cps = mashTimestamps.length;
+          hudBoostInfo.textContent = `⌨️ →/D 연타 · ${cps}회/초`;
+          mashCpsText.textContent = `연타 ${cps}회/초 · 총 ${mePhys.mashTotal}회`;
+        } else if (mePhys.boostTimer > 0) {
+          hudBoostInfo.textContent = mePhys.boostIsSuper
+            ? `🔥 슈퍼 부스터! x${Math.max(1, mePhys.combo)}`
+            : `⚡ 부스터! x${Math.max(1, mePhys.combo)}`;
+        } else {
+          hudBoostInfo.textContent = "⚡ 내 코스 부스터를 먹어 추월!";
+        }
+
+        const alive = new Set();
+        for (const p of players.values()) {
+          alive.add(p.id);
+          let el = dotEls.get(p.id);
+          if (!el) {
+            el = document.createElement("div");
+            el.className = "race-dot";
+            raceTrack.appendChild(el);
+            dotEls.set(p.id, el);
+          }
+          el.classList.toggle("me", p.id === myId);
+          el.style.background = getPalette(p.colorId).badge;
+          el.style.left = `${clamp((p.displayProgress / raceDist) * 100, 0, 100)}%`;
+        }
+        for (const [pid, el] of [...dotEls.entries()]) {
+          if (!alive.has(pid)) { el.remove(); dotEls.delete(pid); }
+        }
+      }
+
+      // ==========================================================
+      // 12. 메인 루프 (AI 물리 + 내 물리 + 렌더링)
+      // ==========================================================
+      let lastTime = performance.now();
+
+      function updateAiRacers(dt) {
+        if (!isHost) return;
+        for (const p of players.values()) {
+          if (!p.isAi || p.finished) continue;
+          const meta = aiMeta.get(p.id) || {
+            targetY: p.displayYNorm, retimer: 0.4, skill: 1.0,
+            reactDist: 34, boostRemain: 0, speed: 0, tapTimer: 0.12, baseCps: 6.2,
+          };
+          aiMeta.set(p.id, meta);
+
+          if (gameMode === "mash") {
+            meta.tapTimer -= dt;
+            if (meta.tapTimer <= 0) {
+              const finalSprint = p.displayProgress > raceDist * 0.8 ? 1.1 : 1.0;
+              const cps = Math.max(3.2, meta.baseCps * finalSprint);
+              meta.speed = Math.min(MAX_MASH_SPEED, meta.speed + applyMashImpulse(meta.speed));
+              meta.tapTimer = (1 / cps) * (0.76 + Math.random() * 0.48);
+              p.combo = (p.combo || 0) + 1;
+            }
+            meta.speed = Math.max(0, meta.speed - (meta.speed * 1.35 + 2.5) * dt);
+            p.boost = meta.speed >= 62 ? 2 : meta.speed >= 36 ? 1 : 0;
+            p.vyNorm = 0;
+            p.displayProgress += meta.speed * dt;
+            p.targetProgress = p.displayProgress;
+            p.targetYNorm = p.displayYNorm;
+          } else {
+            // classic 모드: AI도 각자 변형된 부스터 코스(aiCourses)를 따라감
+            const myAiItems = aiCourses.get(p.id) || [];
+            meta.retimer -= dt;
+            let bestItem = null;
+            let bestDist = meta.reactDist;
+            for (const it of myAiItems) {
+              if (it.taken) continue;
+              const dx = it.x - p.displayProgress;
+              if (dx > 1 && dx < bestDist) { bestDist = dx; bestItem = it; }
+            }
+            if (bestItem) meta.targetY = bestItem.yNorm;
+            else if (meta.retimer <= 0) {
+              meta.retimer = 0.7 + Math.random() * 0.9;
+              meta.targetY = 0.14 + Math.random() * 0.72;
+            }
+
+            const dy = meta.targetY - p.displayYNorm;
+            p.vyNorm = clamp(dy * 3.4, -0.85, 0.85);
+            p.displayYNorm = clamp(p.displayYNorm + p.vyNorm * dt, 0.05, 0.95);
+
+            let aiBoostBonus = 0;
+            if (p.boost > 0) {
+              meta.boostRemain = (meta.boostRemain || 0) - dt;
+              aiBoostBonus = p.boost === 2 ? 22 : 14;
+              if (meta.boostRemain <= 0) p.boost = 0;
+            }
+            for (const it of myAiItems) {
+              if (it.taken) continue;
+              const dx = Math.abs(it.x - p.displayProgress);
+              const dyI = Math.abs(it.yNorm - p.displayYNorm);
+              const hitY = it.type === "ring" ? 0.13 : 0.095;
+              if (dx < 2.2 && dyI < hitY) {
+                it.taken = true;
+                if (it.type === "ring") {
+                  p.displayProgress += 9 * meta.skill;
+                  p.boost = 1; meta.boostRemain = 1.05;
+                } else if (it.type === "super") {
+                  p.boost = 2; meta.boostRemain = 1.9;
+                } else {
+                  p.boost = Math.max(p.boost, 1); meta.boostRemain = 1.45;
+                }
+              }
+            }
+
+            p.displayProgress += (30.5 * meta.skill + aiBoostBonus) * dt;
+            p.targetProgress = p.displayProgress;
+            p.targetYNorm = p.displayYNorm;
+          }
+
+          if (p.displayProgress >= raceDist) {
+            p.displayProgress = raceDist;
+            p.targetProgress = raceDist;
+            p.finished = true;
+            p.finishTime = raceTime;
+            if (IS_ONLINE) {
+              fbFetch(`/players/${p.id}`, "PUT", {
+                id: p.id, name: p.name, colorId: p.colorId, isAi: true,
+                progress: raceDist, yNorm: p.displayYNorm, vyNorm: 0, boost: 0, combo: p.combo || 0,
+                finished: true, finishTime: Math.round(raceTime * 100) / 100,
+                joinedAt: p.joinedAt, lastSeen: Date.now(),
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+
+      function tick(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        elapsed += dt;
+        ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+
+        const m = getTrackMetrics();
+
+        if (mashPulseTimer > 0) {
+          mashPulseTimer = Math.max(0, mashPulseTimer - dt);
+          if (mashPulseTimer <= 0) mashBtn.classList.remove("pressed");
+        }
+
+        if (screen === "title") {
+          pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+          const previewPal = getPalette(myColorId);
+          if (customPlayerImg.ok && customPlayerImg.el) {
+            pCtx.save();
+            const px = 176, py = 94 + Math.sin(elapsed * 3) * 7;
+            pCtx.strokeStyle = previewPal.badge; pCtx.lineWidth = 6;
+            pCtx.beginPath(); pCtx.arc(px, py, 58, 0, Math.PI * 2); pCtx.stroke();
+            const iw = customPlayerImg.el.naturalWidth || 1, ih = customPlayerImg.el.naturalHeight || 1;
+            const r = Math.min(106 / iw, 106 / ih);
+            pCtx.drawImage(customPlayerImg.el, px - (iw * r) / 2, py - (ih * r) / 2, iw * r, ih * r);
+            pCtx.restore();
+          } else {
+            drawSupermanYangchiman(pCtx, 186, 104 + Math.sin(elapsed * 3) * 7, 136, elapsed, 1, previewPal);
+          }
+        }
+
+        if (screen === "countdown") {
+          countdownRemain -= dt;
+          const digit = Math.ceil(countdownRemain);
+          if (digit !== lastCdDigit && digit >= 1 && digit <= 3) {
+            lastCdDigit = digit;
+            countdownNum.textContent = String(digit);
+            countdownNum.style.animation = "none";
+            void countdownNum.offsetWidth;
+            countdownNum.style.animation = "cdPop 0.45s cubic-bezier(0.22, 1, 0.36, 1)";
+            playTone(440, 0.14, "triangle", 0.15);
+          }
+          if (countdownRemain <= 0.25 && lastCdDigit !== 0) {
+            lastCdDigit = 0;
+            countdownNum.textContent = "GO!";
+            countdownNum.style.color = "#fef08a";
+            playTone(880, 0.28, "triangle", 0.18);
+          }
+          if (countdownRemain <= 0) {
+            screen = "racing";
+            countdownNum.style.color = "#ffffff";
+            showOnlyScreen("racing");
+            playAudioSafe(gameAudio, GAME_BGM_URL);
+          }
+        }
+
+        if (screen === "racing") {
+          raceTime += dt;
+
+          if (!mePhys.finished) {
+            if (gameMode === "mash") {
+              mePhys.vyNorm = 0;
+              mePhys.speed = Math.max(0, mePhys.speed - (mePhys.speed * 1.35 + 2.5) * dt);
+              mePhys.progress += mePhys.speed * dt;
+            } else {
+              let inY = 0;
+              if (keys.has("ArrowUp") || keys.has("KeyW")) inY -= 1;
+              if (keys.has("ArrowDown") || keys.has("KeyS")) inY += 1;
+              inY = clamp(inY + joyY, -1, 1);
+
+              const targetVy = inY * 0.92;
+              mePhys.vyNorm += (targetVy - mePhys.vyNorm) * Math.min(1, dt * 14);
+              mePhys.yNorm = clamp(mePhys.yNorm + mePhys.vyNorm * dt, 0.05, 0.95);
+
+              if (mePhys.boostTimer > 0) {
+                mePhys.boostTimer = Math.max(0, mePhys.boostTimer - dt);
+                if (mePhys.boostTimer <= 0) {
+                  mePhys.boostBonus = 0;
+                  mePhys.boostIsSuper = false;
+                  mePhys.combo = 0;
+                }
+              }
+
+              const comboExtra = Math.min(10, Math.max(0, mePhys.combo - 1) * 2.4);
+              mePhys.speed = mePhys.baseSpeed + (mePhys.boostTimer > 0 ? mePhys.boostBonus + comboExtra : 0);
+              if (mePhys.speed > mePhys.maxSpeed) mePhys.maxSpeed = mePhys.speed;
+              mePhys.progress += mePhys.speed * dt;
+
+              for (const it of items) {
+                if (it.taken) continue;
+                const dx = Math.abs(it.x - mePhys.progress);
+                const dy = Math.abs(it.yNorm - mePhys.yNorm);
+                const hitX = it.type === "ring" ? 2.4 : 2.9;
+                const hitY = it.type === "ring" ? 0.145 : 0.105;
+                if (dx < hitX && dy < hitY) {
+                  it.taken = true;
+                  const sx = m.playerScreenX + (it.x - mePhys.progress) * m.ppm;
+                  const sy = m.top + it.yNorm * m.height;
+                  if (it.type === "ring") {
+                    mePhys.progress += 11;
+                    mePhys.combo += 1;
+                    mePhys.boostBonus = Math.max(mePhys.boostBonus, 14);
+                    mePhys.boostTimer = Math.max(mePhys.boostTimer, 1.2);
+                    playBoostSfx("ring");
+                    addBurst(sx, sy, "#38bdf8", 16);
+                    addPopup(sx, sy - 18, "🌀 터보 +11m!", "#0284c7");
+                  } else if (it.type === "super") {
+                    mePhys.combo += 1;
+                    mePhys.boostIsSuper = true;
+                    mePhys.boostBonus = 27;
+                    mePhys.boostTimer = Math.min(3.4, Math.max(mePhys.boostTimer, 0) + 2.1);
+                    playBoostSfx("super");
+                    addBurst(sx, sy, "#facc15", 20);
+                    addPopup(sx, sy - 18, "🔥 슈퍼 부스터!", "#ca8a04");
+                  } else {
+                    mePhys.combo += 1;
+                    mePhys.boostBonus = Math.max(mePhys.boostBonus, 17);
+                    mePhys.boostTimer = Math.min(3.0, Math.max(mePhys.boostTimer, 0) + 1.55);
+                    playBoostSfx("boost");
+                    addBurst(sx, sy, "#38bdf8", 12);
+                    addPopup(sx, sy - 18, `⚡ 부스터!${mePhys.combo >= 2 ? " x" + mePhys.combo : ""}`, "#0284c7");
+                  }
+                  if (mePhys.combo > mePhys.maxCombo) mePhys.maxCombo = mePhys.combo;
+                }
+              }
+            }
+
+            if (mePhys.progress >= raceDist) {
+              mePhys.progress = raceDist;
+              mePhys.finished = true;
+              mePhys.finishTime = raceTime;
+              pushMyStateNow();
+              stopAudio(gameAudio);
+              playFinishFanfare();
+              screen = "results";
+              resetJoystick();
+              showOnlyScreen("results");
+              renderResultUI();
+              tuneOnlinePollInterval(850);
+            }
+          }
+
+          const meEntry = players.get(myId);
+          if (meEntry) {
+            meEntry.displayProgress = mePhys.progress;
+            meEntry.targetProgress = mePhys.progress;
+            meEntry.displayYNorm = mePhys.yNorm;
+            meEntry.targetYNorm = mePhys.yNorm;
+            meEntry.vyNorm = mePhys.vyNorm;
+            meEntry.boost = gameMode === "mash"
+              ? (mePhys.speed >= 62 ? 2 : mePhys.speed >= 36 ? 1 : 0)
+              : (mePhys.boostTimer > 0 ? (mePhys.boostIsSuper ? 2 : 1) : 0);
+            meEntry.combo = gameMode === "mash" ? mePhys.mashTotal : mePhys.combo;
+            meEntry.finished = mePhys.finished;
+            meEntry.finishTime = mePhys.finishTime;
+          }
+
+          updateAiRacers(dt);
+          for (const p of players.values()) {
+            if (p.id === myId || (p.isAi && isHost)) continue;
+            p.displayProgress += (p.targetProgress - p.displayProgress) * Math.min(1, dt * 10);
+            p.displayYNorm += (p.targetYNorm - p.displayYNorm) * Math.min(1, dt * 12);
+          }
+
+          const trailActive = gameMode === "mash" ? mePhys.speed >= 36 : mePhys.boostTimer > 0;
+          const trailSuper = gameMode === "mash" ? mePhys.speed >= 62 : mePhys.boostIsSuper;
+          if (mePhys.speed > 4 && Math.random() < (trailActive ? 0.9 : 0.35)) {
+            const pal = getPalette(myColorId);
+            particles.push({
+              x: m.playerScreenX - 30,
+              y: m.top + mePhys.yNorm * m.height + 6 + (Math.random() - 0.5) * 18,
+              vx: -240 - mePhys.speed * 2.5 - Math.random() * 110,
+              vy: (Math.random() - 0.5) * 32,
+              r: trailActive ? (4 + Math.random() * 5.5) : (2.8 + Math.random() * 3.2),
+              life: 0.3 + Math.random() * 0.22, maxLife: 0.52,
+              color: trailSuper ? "#fde047" : pal.trail,
+            });
+          }
+
+          updateMinimapAndHud();
+        } else if (screen === "results") {
+          raceTime += dt;
+          updateAiRacers(dt);
+          for (const p of players.values()) {
+            if (p.id === myId || (p.isAi && isHost)) continue;
+            p.displayProgress += (p.targetProgress - p.displayProgress) * Math.min(1, dt * 10);
+          }
+        }
+
+        // === 배경 ===
+        const camX = (screen === "racing" || screen === "countdown" || screen === "results")
+          ? mePhys.progress
+          : elapsed * 14;
+        const bgScroll = screen === "racing" ? mePhys.speed : 14;
+        const skyBoost = screen === "racing" && (gameMode === "mash" ? mePhys.speed >= 42 : mePhys.boostTimer > 0);
+
+        const bg = ctx.createLinearGradient(0, 0, 0, VH);
+        bg.addColorStop(0, skyBoost ? "#38bdf8" : "#7dd3fc");
+        bg.addColorStop(0.62, "#e0f2fe");
+        bg.addColorStop(1, "#ccfbf1");
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, VH);
+
+        for (const c of clouds) {
+          c.x -= (c.speed + bgScroll * 1.4) * dt;
+          if (c.x < -120) { c.x = VW + 100 + Math.random() * 140; c.y = 40 + Math.random() * Math.max(120, VH - 100); }
+          ctx.fillStyle = `rgba(255,255,255,${c.alpha})`;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+          ctx.arc(c.x + c.r * 0.85, c.y + 4, c.r * 0.72, 0, Math.PI * 2);
+          ctx.arc(c.x - c.r * 0.75, c.y + 8, c.r * 0.62, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 레인 표시 (연타 모드: 참가자별 전용 레인 / 클래식 모드: 5등분 점선)
+        if (gameMode === "mash" && (screen === "racing" || screen === "countdown" || screen === "results")) {
+          const laneCount = Math.max(1, players.size);
+          const laneH = m.height / laneCount;
+          for (let i = 0; i < laneCount; i++) {
+            if (i % 2 === 0) {
+              ctx.fillStyle = "rgba(255,255,255,0.16)";
+              ctx.fillRect(0, m.top + i * laneH, VW, laneH);
+            }
+          }
+          ctx.strokeStyle = "rgba(255,255,255,0.65)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([18, 18]);
+          ctx.lineDashOffset = (camX * m.ppm) % 36;
+          for (let i = 0; i <= laneCount; i++) {
+            const ly = m.top + i * laneH;
+            ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(VW, ly); ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        } else {
+          ctx.strokeStyle = "rgba(255,255,255,0.52)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([22, 22]);
+          ctx.lineDashOffset = (camX * m.ppm) % 44;
+          for (let i = 1; i <= 4; i++) {
+            const ly = m.top + (m.height * i) / 5;
+            ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(VW, ly); ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        if (screen === "racing" || screen === "countdown" || screen === "results") {
+          const markerStep = raceDist <= 600 ? 100 : raceDist <= 2200 ? 250 : 500;
+          const marks = new Set([0, raceDist]);
+          for (let dm = markerStep; dm < raceDist; dm += markerStep) marks.add(dm);
+
+          for (const dm of marks) {
+            const sx = m.playerScreenX + (dm - camX) * m.ppm;
+            if (sx < -60 || sx > VW + 60) continue;
+            if (dm === 0 || dm === raceDist) {
+              const sq = 16;
+              for (let y = m.top - 10, r = 0; y < m.bottom + 10; y += sq, r++) {
+                ctx.fillStyle = r % 2 === 0 ? "#0f172a" : "#ffffff";
+                ctx.fillRect(sx - 8, y, 8, sq);
+                ctx.fillStyle = r % 2 === 0 ? "#ffffff" : "#0f172a";
+                ctx.fillRect(sx, y, 8, sq);
+              }
+              ctx.font = "900 13px 'Pretendard', sans-serif";
+              ctx.fillStyle = dm === raceDist ? "#dc2626" : "#0369a1";
+              ctx.textAlign = "center";
+              ctx.fillText(dm === raceDist ? "FINISH!" : "START", sx, m.top - 16);
+            } else {
+              ctx.strokeStyle = "rgba(14,116,144,0.22)"; ctx.lineWidth = 2;
+              ctx.beginPath(); ctx.moveTo(sx, m.top); ctx.lineTo(sx, m.bottom); ctx.stroke();
+              ctx.font = "800 11px 'Pretendard', sans-serif";
+              ctx.fillStyle = "rgba(15,23,42,0.45)"; ctx.textAlign = "center";
+              ctx.fillText(`${dm}m`, sx, m.bottom + 18);
+            }
+          }
+
+          if (skyBoost) {
+            const superLine = gameMode === "mash" ? mePhys.speed >= 62 : mePhys.boostIsSuper;
+            ctx.strokeStyle = superLine ? "rgba(254,240,138,0.78)" : "rgba(255,255,255,0.72)";
+            ctx.lineWidth = superLine ? 3.2 : 2.2;
+            for (const sl of speedLines) {
+              sl.x -= sl.spd * dt;
+              if (sl.x + sl.len < 0) { sl.x = VW + Math.random() * 140; sl.y = m.top + Math.random() * m.height; }
+              ctx.beginPath(); ctx.moveTo(sl.x, sl.y); ctx.lineTo(sl.x + sl.len, sl.y); ctx.stroke();
+            }
+          }
+
+          if (gameMode === "classic") {
+            for (const it of items) {
+              if (it.taken) continue;
+              const sx = m.playerScreenX + (it.x - camX) * m.ppm;
+              if (sx < -60 || sx > VW + 60) continue;
+              drawItem(it, sx, m.top + it.yNorm * m.height);
+            }
+          }
+
+          const racers = [...players.values()].sort((a, b) => (a.id === myId ? 1 : b.id === myId ? -1 : 0));
+          const offAhead = [];
+          const offBehind = [];
+
+          for (const p of racers) {
+            const sx = p.id === myId ? m.playerScreenX : m.playerScreenX + (p.displayProgress - camX) * m.ppm;
+            const bob = gameMode === "mash" && screen === "racing" ? Math.sin(elapsed * 12 + hashString(p.id) * 0.01) * 3 : 0;
+            const sy = m.top + p.displayYNorm * m.height + bob;
+
+            if (sx >= -80 && sx <= VW + 80) {
+              ctx.save();
+              ctx.translate(sx, sy);
+              const tilt = gameMode === "mash"
+                ? (p.boost === 2 ? 0.14 : p.boost === 1 ? 0.08 : 0)
+                : clamp(p.vyNorm * 0.28, -0.32, 0.32);
+              ctx.rotate(tilt);
+              if (p.id === myId && mashPulseTimer > 0) {
+                const sc = 1 + (mashPulseTimer / 0.085) * 0.1;
+                ctx.scale(sc, sc);
+              }
+              drawRacerCharacter(ctx, 0, 0, m.charSize, elapsed, p);
+              ctx.restore();
+            } else if (p.id !== myId && screen === "racing") {
+              const diff = Math.round(p.displayProgress - mePhys.progress);
+              if (sx > VW) offAhead.push({ p, diff, sy });
+              else offBehind.push({ p, diff, sy });
+            }
+          }
+
+          function drawOffscreenBadges(arr, isAhead) {
+            arr.sort((a, b) => Math.abs(a.diff) - Math.abs(b.diff));
+            const shown = arr.slice(0, isAhead ? 3 : 2);
+            shown.sort((a, b) => a.sy - b.sy);
+            let lastY = m.top - 30;
+            for (const entry of shown) {
+              const label = isAhead ? `${entry.p.name} +${entry.diff}m ▶` : `◀ ${entry.p.name} ${entry.diff}m`;
+              const pal = getPalette(entry.p.colorId);
+              ctx.save();
+              ctx.font = "900 11px 'Pretendard', sans-serif";
+              const tw = ctx.measureText(label).width + 14;
+              const bx = isAhead ? VW - tw - 8 : 8;
+              let by = clamp(entry.sy - 11, m.top + 6, m.bottom - 26);
+              if (by < lastY + 26) by = Math.min(m.bottom - 26, lastY + 26);
+              lastY = by;
+              ctx.fillStyle = pal.badge; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+              roundRectPath(ctx, bx, by, tw, 21, 10.5); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+              ctx.fillText(label, bx + tw / 2, by + 11);
+              ctx.restore();
+            }
+          }
+          if (screen === "racing") {
+            drawOffscreenBadges(offAhead, true);
+            drawOffscreenBadges(offBehind, false);
+          }
+        } else {
+          ["classic", "sky", "berry", "mint", "gold", "violet"].forEach((cid, i) => {
+            const dx = ((elapsed * (105 + i * 20) + i * 190) % (VW + 220)) - 110;
+            const dy = m.top + (m.height * (i + 1)) / 7 + Math.sin(elapsed * 2.5 + i) * 16;
+            drawSupermanYangchiman(ctx, dx, dy, 60, elapsed + i, i % 2, getPalette(cid));
+          });
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.life -= dt;
+          if (pt.life <= 0) { particles.splice(i, 1); continue; }
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+          ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pp = popups[i];
+          pp.life -= dt;
+          if (pp.life <= 0) { popups.splice(i, 1); continue; }
+          pp.y += pp.vy * dt;
+          ctx.save(); ctx.globalAlpha = Math.max(0, pp.life / pp.maxLife);
+          ctx.font = "900 18px 'Pretendard', sans-serif"; ctx.textAlign = "center";
+          ctx.lineWidth = 4; ctx.strokeStyle = "#ffffff";
+          ctx.strokeText(pp.text, pp.x, pp.y);
+          ctx.fillStyle = pp.color; ctx.fillText(pp.text, pp.x, pp.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+        requestAnimationFrame(tick);
+      }
+
+      // 초기 실행
+      updateMuteUI();
+      syncDraftModeUI();
+      syncDraftDistUI();
+      syncDraftMaxUI();
+      renderColorGrid();
+      selectedColorName.textContent = getPalette(myColorId).name;
+      updatePreviewBadge();
+      tryPlayTitleBgm();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
